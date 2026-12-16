@@ -193,6 +193,80 @@ without the tree open:
   `{cwd}` are the session's ID and folder. A failure goes to hive's log, like the
   other alerts.
 
+## From a phone or tablet
+
+`hive serve` shows hive in a browser: the tree with live status, each agent's screen and
+transcript, a message box, a bar of single keys for permission prompts, stop and reopen,
+and each team's channel and board. It is optional. Nothing else in hive needs it.
+
+**Whoever reaches it can type into your agents, which is a shell on your machine.** So it
+listens on `127.0.0.1` only, lets in only browsers you paired, and is meant to be reached
+through [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), which gives
+it an HTTPS name that only your tailnet can open. Don't put it behind a public tunnel.
+
+```bash
+hive serve start       # runs in window hive-serve of the hive tmux session
+hive serve status      # where it runs, and whether it is older than this hive
+hive serve pair        # a link and a code: they let one browser in, once, within 5 minutes
+hive serve devices     # the browsers that are paired
+hive serve revoke <device>
+hive serve stop
+```
+
+`hive serve` alone runs it in your terminal until Ctrl+C. On the machine itself, open
+`http://127.0.0.1:7878` and pair with the link `hive serve pair` prints. At that address,
+keep at most two windows showing an agent in view: a third uses up the connections Chrome
+allows, and buttons stop answering until you hide one.
+
+**For a phone:**
+
+1. Install Tailscale on the machine and on the phone, in one tailnet. In the admin
+   console, turn on HTTPS certificates and Serve.
+2. On the machine: `tailscale serve --bg 7878`. It prints the name, like
+   `https://mac.your-tailnet.ts.net`. That name appears in public certificate logs; the
+   service behind it does not open from outside the tailnet. Use this form, which proxies
+   HTTP: with `--tcp` or `--tls-terminated-tcp`, Tailscale passes the bytes on unread, and
+   any device on the tailnet could then claim your login.
+3. Start hive with that name and your Tailscale login, once; both are remembered:
+
+   ```bash
+   hive serve start --host mac.your-tailnet.ts.net --login you@example.com
+   ```
+
+4. `hive serve pair`, and open the link on the phone. The pair page also takes the code
+   by hand, which an app on the Home Screen may need, as it can keep its cookies apart
+   from Safari's.
+
+A paired browser stays paired for 90 days; then the server forgets it, and it pairs again. Safari can end it sooner: it
+clears what a page stored for a site you haven't touched in seven days of use, and hive
+keeps half of the pairing there, so a browser you left alone for a week may ask to pair
+again. If a phone is lost, run `hive serve revoke` and remove it from the tailnet.
+
+**What you can do.** Read everything; send a message (an ended session reopens with it);
+press `Enter`, `Esc`, the arrows, `Tab`, digits, `y`, `n` or `Ctrl+C` in an agent's pane;
+stop and reopen; write to a team. A key goes out only if the screen is still the one you
+saw: when it changed, the page shows the new screen and asks again, with "send anyway" to
+press it all the same. `Esc` and `Ctrl+C` always go out, since they interrupt an agent
+whose screen changes every second. Starting agents,
+editing the board and the trash still need the terminal, and deleting for good always will.
+
+**Alerts.** The open page shows who needs you. For an alert while it is closed, `[alerts]
+command` (above) can call a push service such as ntfy with a link to
+`https://<name>/#/s/{id}`; that service then sees the session's title, so use a long random
+topic or host it yourself.
+
+**Check before the first use from outside your machine** (none of this could be tested
+without the phone):
+
+- the page loads over the Tailscale name, pairs, and the live updates keep arriving
+  (that Tailscale Serve doesn't hold the event stream back);
+- a request through Tailscale is refused without your login: pair from a second tailnet
+  user, or leave `--login` off and on to see the difference;
+- which `Host` Tailscale Serve hands to hive: if the page says the address isn't one hive
+  answers to, pass that name with `--host`;
+- the Home Screen app stays paired after it is added, and still is after a week without use;
+- a link opened from another app lands in the app, not on the pair page.
+
 ## Backup Claude accounts
 
 When a Claude Code session stops at the usage limit of its account, hive can reopen it
@@ -291,6 +365,7 @@ hive new auto -p "fix the flaky sync test"     # pick the tool and the model for
 hive new claude --model auto -p "…"            # pick only the model, inside claude
 hive wait <id>                                 # until it has answered: prints "<id> idle", "attention" or "exited"
 hive send <id> "now run them"                  # type into it; an ended one reopens with the message
+hive keys <id> 2 Enter                         # press single keys, to answer a permission prompt
 hive tail <id> -n 20                           # the end of its transcript (--json for agents)
 hive usage <id>                                # model, tokens, price, tools, skills, context (--json)
 hive diff <id>                                 # what it changed, through your pager (--stat, --json)

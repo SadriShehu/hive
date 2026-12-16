@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sadrishehu/hive/internal/adapters"
+	"github.com/sadrishehu/hive/internal/ops"
 	"github.com/sadrishehu/hive/internal/paths"
 	"github.com/sadrishehu/hive/internal/store"
 	"github.com/sadrishehu/hive/internal/team"
@@ -20,46 +21,7 @@ import (
 // The completions here read the database read-only and never touch tmux or the
 // network, so a <TAB> stays quick even while agents are running.
 
-// shortIDs gives every session the shortest form of its ID that is unique
-// among the stored sessions of its tool: the tool, then the shortest prefix of
-// the native ID, at least eight characters (not counting a leading "ses_"),
-// as git shortens hashes. It stays a prefix of the full ID, so every command
-// still accepts it.
-func shortIDs(sessions []store.Session) map[string]string {
-	byTool := map[string][]store.Session{}
-	for _, s := range sessions {
-		byTool[s.Tool] = append(byTool[s.Tool], s)
-	}
-	out := make(map[string]string, len(sessions))
-	for tool, group := range byTool {
-		sort.Slice(group, func(i, j int) bool { return group[i].NativeID < group[j].NativeID })
-		for i, s := range group {
-			lcp := 0
-			if i > 0 {
-				lcp = max(lcp, commonPrefix(s.NativeID, group[i-1].NativeID))
-			}
-			if i+1 < len(group) {
-				lcp = max(lcp, commonPrefix(s.NativeID, group[i+1].NativeID))
-			}
-			least := 8
-			if strings.HasPrefix(s.NativeID, "ses_") {
-				least = len("ses_") + 8
-			}
-			n := min(max(least, lcp+1), len(s.NativeID))
-			out[s.ID] = tool + ":" + s.NativeID[:n]
-		}
-	}
-	return out
-}
-
-func commonPrefix(a, b string) int {
-	n := min(len(a), len(b))
-	i := 0
-	for i < n && a[i] == b[i] {
-		i++
-	}
-	return i
-}
+func shortIDs(sessions []store.Session) map[string]string { return ops.ShortIDs(sessions) }
 
 // shortID reads one session's short form out of the map. A session the caller
 // didn't list gets the least form, still a prefix the commands accept.
@@ -70,20 +32,7 @@ func shortID(ids map[string]string, id string) string {
 	return minShortID(id)
 }
 
-func minShortID(id string) string {
-	if id == "" {
-		return ""
-	}
-	tool, native, ok := strings.Cut(id, ":")
-	if !ok {
-		return id
-	}
-	least := 8
-	if strings.HasPrefix(native, "ses_") {
-		least = len("ses_") + 8
-	}
-	return tool + ":" + native[:min(least, len(native))]
-}
+func minShortID(id string) string { return ops.MinShortID(id) }
 
 func shortIDList(ids map[string]string, order []string) string {
 	out := make([]string, len(order))
@@ -615,7 +564,7 @@ func wireCompletion(root *cobra.Command) {
 		}
 		return c
 	}
-	sessions := []string{"send", "tail", "jump", "resume", "usage", "kill", "rm", "wait", "diff"}
+	sessions := []string{"send", "keys", "tail", "jump", "resume", "usage", "kill", "rm", "wait", "diff"}
 	for _, name := range sessions {
 		if c := find(name); c != nil {
 			c.ValidArgsFunction = compSessions

@@ -296,6 +296,11 @@ func Paste(pane, text string) error {
 	return err
 }
 
+func SendKeys(pane string, keys ...string) error {
+	_, err := run(append([]string{"send-keys", "-t", pane}, keys...)...)
+	return err
+}
+
 // Capture returns what pane shows, with colors.
 func Capture(pane string) (string, error) {
 	return run("capture-pane", "-p", "-e", "-t", pane)

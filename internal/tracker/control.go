@@ -226,14 +226,8 @@ func (t *Tracker) Send(s store.Session, text string, o LaunchOptions) (string, e
 		}
 		return "sent", nil
 	}
-	if s.Live() {
-		switch s.Kind {
-		case store.KindInternal:
-			return "", errors.New("a subagent takes input only through its parent")
-		case store.KindHeadless:
-			return "", fmt.Errorf("it's a headless run (pid %d) and can't take input; send once it finishes", s.PID)
-		}
-		return "", fmt.Errorf("it runs outside tmux (pid %d), where hive can't type", s.PID)
+	if err := InputRefusal(s); err != nil {
+		return "", err
 	}
 	if _, err := t.Resume(s, text, o); err != nil {
 		return "", err
@@ -245,8 +239,8 @@ func (t *Tracker) Send(s store.Session, text string, o LaunchOptions) (string, e
 // window hive opens), the pane closes with it; under someone's shell, only
 // the agent is asked to stop and the shell stays.
 func (t *Tracker) Stop(s store.Session) error {
-	if s.PID <= 0 {
-		return errors.New("it isn't running as a process of its own")
+	if err := StopRefusal(s); err != nil {
+		return err
 	}
 	// Check the pid still belongs to the tool before signalling it.
 	if p, ok := t.World.Procs()[s.PID]; !ok || !t.spec(s.Tool).Matches(p) {

@@ -1,0 +1,83 @@
+:root {
+  color-scheme: dark light;
+  --bg: #111417;
+  --surface: #1a1f24;
+  --line: #2c343c;
+  --text: #e6e9ec;
+  --dim: #8b96a1;
+  --accent: #f2b33d;
+  --attention: #ff7a59;
+  --working: #58c27d;
+  --idle: #6aa7e8;
+  --danger: #e5484d;
+  --on-accent: #17130a;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --touch: 44px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f7f8;
+    --surface: #ffffff;
+    --line: #d9dee3;
+    --text: #1b2127;
+    --dim: #5d6975;
+    --accent: #a86a00;
+    --attention: #c8401f;
+    --working: #1d7f45;
+    --idle: #2466b3;
+    --danger: #c22a30;
+    --on-accent: #ffffff;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 var(--sans);
+}
+
+.pair input, .pair button {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-height: var(--touch);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.pair code { font-family: var(--mono); }
+
+.pair {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+
+.pair h1 { font-size: 22px; }
+
+.pair form {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.pair label { color: var(--dim); font-size: 14px; margin-top: 8px; }
+
+.pair button {
+  margin-top: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+#pair-code { font-family: var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
+
+#pair-message { min-height: 1.4em; color: var(--attention); }

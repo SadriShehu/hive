@@ -1,0 +1,21 @@
+Vendored JavaScript for the hive web front end. No build step. Do not edit these files.
+Downloaded on 16 Dec 2026 from the npm registry (registry.npmjs.org).
+
+preact 11.3.0
+  licence: MIT (preact-LICENSE)
+  package: https://registry.npmjs.org/preact/-/preact-11.3.0.tgz
+  package sha256: 71d9220b2cab59f8c3a67dda7eca0329206a16b417cd50a1a06974a32bd09a71
+  file in package: package/dist/preact.mjs
+  file here: preact-11.3.0.mjs
+  file sha256: 948b322c19f2fe6f0e9a8ba7f893fe5336666f2c731809f108dcefe4f8b84911
+
+htm 3.1.1
+  licence: Apache-2.0 (htm-LICENSE)
+  package: https://registry.npmjs.org/htm/-/htm-3.1.1.tgz
+  package sha256: 2425b9bee11409177bcabc7f32e319926fc6690c1701c0b257c88bdff2d5ba90
+  file in package: package/dist/htm.module.js
+  file here: htm-3.1.1.mjs
+  file sha256: ab33dd3f38059b9be4d5f5350128eefb2356639c4e0bbe9d9e8b3ba75847e9e4
+
+To update: download the new package, copy the same file of the package, change the
+file name and this file, and change the two import lines in ../lib.js.

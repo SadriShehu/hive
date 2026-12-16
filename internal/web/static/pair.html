@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>hive · pair this device</title>
+<link rel="stylesheet" href="/static/pair.css">
+<script type="module" src="/static/pair.js"></script>
+</head>
+<body>
+<main class="pair">
+<h1>Pair this device</h1>
+<p>Run <code>hive serve pair</code> on the Mac. Open the link, or type the code here.</p>
+<form id="pair-form">
+<label for="pair-code">Code</label>
+<input id="pair-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+<label for="pair-device">Name of this device</label>
+<input id="pair-device" name="device" autocomplete="off" maxlength="60" required>
+<button id="pair-submit" type="submit">Pair</button>
+</form>
+<p id="pair-message" role="status"></p>
+</main>
+</body>
+</html>

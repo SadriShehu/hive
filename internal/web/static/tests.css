@@ -1,0 +1,11 @@
+@import "/static/theme.css";
+@import "/static/session.css";
+
+body { padding: 16px; font-family: var(--mono); font-size: 14px; }
+#results { list-style: none; padding: 0; }
+#results li { padding: 2px 0; white-space: pre-wrap; }
+.pass { color: var(--working); }
+.fail { color: var(--danger); }
+
+.test-mount { height: 0; overflow: hidden; }
+.test-mount.test-phone { width: 390px; height: 700px; }
