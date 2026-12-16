@@ -93,9 +93,10 @@ type Tracker struct {
 	// wait: it runs inside a hook.
 	OnDeliverable func(s store.Session)
 
-	// Type, HasPane and KillPane replace the tmux calls that type into,
-	// look for and close a pane, for tests.
+	// Type, Press, HasPane and KillPane replace the tmux calls that type
+	// into, press keys in, look for and close a pane, for tests.
 	Type     func(pane, text string) error
+	Press    func(pane string, keys []string) error
 	HasPane  func(pane string) bool
 	KillPane func(pane string) error
 

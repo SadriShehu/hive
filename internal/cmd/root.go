@@ -34,7 +34,7 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage: true,
 	}
 	root.AddCommand(newHookCmd(), newInstallCmd(), newUninstallCmd(), newLsCmd(), newSyncCmd(),
-		newPopupCmd(), newUICmd(), newNewCmd(), newJumpCmd(), newResumeCmd(), newSendCmd(),
+		newPopupCmd(), newUICmd(), newNewCmd(), newJumpCmd(), newResumeCmd(), newSendCmd(), newKeysCmd(),
 		newTailCmd(), newWaitCmd(), newUsageCmd(), newModelsCmd(), newKillCmd(), newDiffCmd(), newTeamCmd(), newRmCmd(), newTrashCmd(), newStatusCmd(), newDoctorCmd(), newAccountCmd())
 	groupHelp(root)
 	wireCompletion(root)
@@ -48,7 +48,7 @@ func groupHelp(root *cobra.Command) {
 		commands  []string
 	}{
 		{"start", "Start here:", []string{"install", "doctor"}},
-		{"sessions", "Sessions:", []string{"ls", "new", "send", "tail", "wait", "jump", "resume", "kill", "usage", "diff", "models", "account"}},
+		{"sessions", "Sessions:", []string{"ls", "new", "send", "keys", "tail", "wait", "jump", "resume", "kill", "usage", "diff", "models", "account"}},
 		{"teams", "Teams:", []string{"team"}},
 		{"housekeeping", "Housekeeping:", []string{"sync", "rm", "trash", "uninstall"}},
 		{"tmux", "For tmux and hooks:", []string{"status", "popup", "hook"}},

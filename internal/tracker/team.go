@@ -35,6 +35,13 @@ func (t *Tracker) paste(pane, text string) error {
 	return tmux.Paste(pane, text)
 }
 
+func (t *Tracker) press(pane string, keys []string) error {
+	if t.Press != nil {
+		return t.Press(pane, keys)
+	}
+	return tmux.SendKeys(pane, keys...)
+}
+
 func newTeamID() string {
 	var b [4]byte
 	rand.Read(b[:])

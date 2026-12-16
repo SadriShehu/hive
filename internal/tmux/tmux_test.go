@@ -310,3 +310,30 @@ func TestQuoteKeepsShellWordsInOnePiece(t *testing.T) {
 		}
 	}
 }
+
+func TestSendKeysPressesNamedKeysWithNoEnterOfItsOwn(t *testing.T) {
+	isolated(t)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "typed.txt")
+	pane, err := NewWindow(Window{Session: "base", Name: "rec", Dir: dir, Detached: true,
+		Argv: []string{"/bin/sh", "-c", "echo ready; cat > " + out}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the recorder", func() bool { screen, _ := Capture(pane.ID); return strings.Contains(screen, "ready") })
+
+	if err := SendKeys(pane.ID, "2", "y"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if data, _ := os.ReadFile(out); len(data) != 0 {
+		t.Fatalf("the line arrived before Enter: %q", data)
+	}
+	if err := SendKeys(pane.ID, "Space", "n", "Enter"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the typed line", func() bool {
+		data, _ := os.ReadFile(out)
+		return string(data) == "2y n\n"
+	})
+}

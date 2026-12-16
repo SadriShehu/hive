@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/sadrishehu/hive/internal/tracker"
 )
 
 func findCmd(t *testing.T, root *cobra.Command, path ...string) *cobra.Command {
@@ -48,6 +50,8 @@ func TestRequiredArgsSayHowToCallTheCommand(t *testing.T) {
 		{[]string{"kill"}, nil, "hive kill needs a session: hive kill <id>"},
 		{[]string{"kill"}, []string{"a", "b"}, "hive kill takes one session: hive kill <id>"},
 		{[]string{"send"}, nil, "hive send needs a session: hive send <id> [text...] (hive ls lists them)"},
+		{[]string{"keys"}, nil, "hive keys needs a session: hive keys <id> <key>... (hive ls lists them)"},
+		{[]string{"keys"}, []string{"a"}, "hive keys needs a key: hive keys <id> <key>... (" + strings.Join(tracker.AllowedKeys(), " ") + ")"},
 		{[]string{"tail"}, nil, "hive tail needs a session: hive tail <id> (hive ls lists them)"},
 		{[]string{"resume"}, nil, "hive resume needs a session: hive resume <id> (hive ls lists them)"},
 		{[]string{"usage"}, nil, "hive usage needs a session: hive usage <id> (hive ls lists them)"},
