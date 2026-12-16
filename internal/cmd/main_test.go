@@ -16,5 +16,6 @@ func runWithoutTheUsersClaudeCodeFiles(m *testing.M) int {
 	}
 	defer os.RemoveAll(emptyConfigDir)
 	os.Setenv("CLAUDE_CONFIG_DIR", emptyConfigDir)
+	os.Unsetenv("HIVE_ACCOUNT")
 	return m.Run()
 }
