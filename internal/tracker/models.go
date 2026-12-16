@@ -12,6 +12,7 @@ import (
 
 	"github.com/sadrishehu/hive/internal/agent"
 	"github.com/sadrishehu/hive/internal/fusion"
+	"github.com/sadrishehu/hive/internal/store"
 )
 
 // PickOptions says what to pick a model for.
@@ -309,8 +310,12 @@ func (t *Tracker) rankDownByQuota(candidates []fusion.Candidate) ([]fusion.Candi
 	}
 	now := t.World.Now() / 1000
 	down := map[string]bool{}
-	for tool, q := range quotas {
+	for _, c := range candidates {
+		tool := c.Tool
+		q, reported := quotas[store.QuotaKey(tool, t.accountToStartWith(tool))]
 		switch {
+		case !reported:
+			continue
 		case now-q.At > int64(5*time.Hour/time.Second):
 			continue // older than the window it describes
 		case q.FiveUsed < 90:
@@ -335,7 +340,7 @@ func (t *Tracker) rankDownByQuota(candidates []fusion.Candidate) ([]fusion.Candi
 	var notes []string
 	seen := map[string]bool{}
 	for _, c := range candidates {
-		q := quotas[c.Tool]
+		q := quotas[store.QuotaKey(c.Tool, t.accountToStartWith(c.Tool))]
 		if !down[c.Tool] || seen[c.Tool] {
 			continue
 		}

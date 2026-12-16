@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sadrishehu/hive/internal/account"
 	"github.com/sadrishehu/hive/internal/agent"
 	"github.com/sadrishehu/hive/internal/fusion"
 	"github.com/sadrishehu/hive/internal/gitx"
@@ -104,14 +105,15 @@ type liveOps struct {
 	models    usage.Catalog
 	fusion    fusion.Settings
 	templates []TeamTemplate
+	accounts  []account.Account
 
 	mu        sync.Mutex
 	refresher *tracker.Tracker // long-lived: it remembers process folders
 }
 
 // NewLiveOps returns the Ops that act on this machine.
-func NewLiveOps(st *store.Store, adapters []agent.Adapter, models usage.Catalog, settings fusion.Settings, templates []TeamTemplate) Ops {
-	return &liveOps{st: st, adapters: adapters, models: models, fusion: settings, templates: templates,
+func NewLiveOps(st *store.Store, adapters []agent.Adapter, models usage.Catalog, settings fusion.Settings, templates []TeamTemplate, accounts []account.Account) Ops {
+	return &liveOps{accounts: accounts, st: st, adapters: adapters, models: models, fusion: settings, templates: templates,
 		refresher: tracker.New(st, adapters, &tracker.System{})}
 }
 
@@ -120,6 +122,7 @@ func (o *liveOps) tracker() *tracker.Tracker {
 	tr := tracker.New(o.st, o.adapters, &tracker.System{})
 	tr.Models = o.models
 	tr.Fusion = o.fusion
+	tr.Accounts = o.accounts
 	return tr
 }
 

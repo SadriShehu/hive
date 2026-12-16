@@ -193,6 +193,66 @@ without the tree open:
   `{cwd}` are the session's ID and folder. A failure goes to hive's log, like the
   other alerts.
 
+## Backup Claude accounts
+
+When a Claude Code session stops at the usage limit of its account, hive can reopen it
+with another account. This is off until you add an account, and it is for Claude Code
+only. A backup account is a second Claude Code folder with its own login.
+
+1. Name the account and its folder in the config file:
+
+   ```toml
+   # ~/.config/hive/config.toml
+   [[account]]
+   tool       = "claude"
+   name       = "backup"
+   config_dir = "~/.claude-backup"
+   ```
+
+2. `hive account setup backup` makes the folder and links the sessions, settings, hooks,
+   skills and plugins of `~/.claude` into it. It is safe to run again, and it leaves alone
+   what the folder already has of its own.
+3. Log in once: run `CLAUDE_CONFIG_DIR=~/.claude-backup claude`, then `/login` with the
+   other account, then leave.
+4. `hive account ls` lists the accounts and says whether each one is ready.
+
+The account named `default` is the login Claude Code already has. Accounts are tried in
+order: `default`, then each `[[account]]` as config.toml lists them.
+
+- **At the limit.** Claude Code tells hive that a turn failed (`StopFailure`, with
+  `rate_limit` and a "You've hit your … limit" message). hive records that the account is
+  at its limit, stops that session, and reopens it in a new tmux window with the next
+  account and a message to continue. The session keeps its ID, its transcript, its place
+  in the tree and its team role. Each session moves when it reaches the limit itself, so
+  a session in the middle of a turn is never stopped.
+- **New and reopened sessions** start with the first account that is not at its limit.
+- **How long.** An account stays at its limit until the reset its status line last
+  reported for the full window, or 5 hours when hive has no report. Then `default` is
+  first again. `hive account reset <name>` forgets a limit at once.
+- **Every account at its limit.** hive leaves the session where it is and posts a note to
+  its team channel.
+- **By hand.** `hive account switch <id> --to <name>` moves one session now. Use it if
+  Claude Code shows its limit message and the session does not move: hive logs each
+  failed turn (`turn failed:` in the log, `error` and the start of the message), which
+  shows what Claude Code sent.
+- **What hive can't move.** A headless run, a session outside tmux, and a subagent (it
+  uses the account of its parent).
+
+How it works: the window of a moved session gets `CLAUDE_CONFIG_DIR` set to the folder of
+the account. The folder shares `projects` (the transcripts) with `~/.claude` through a
+link, so `claude --resume` finds the session, and it shares `settings.json`, so hive's
+hooks and your own still run. The login is not shared: that is what makes the folder
+another account.
+
+Claude Code asks before it continues a session with another account. hive turns that
+question off (`CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`) for the sessions it reopens while
+an `[[account]]` exists, so that a moved session continues by itself.
+
+What the folder does not share is what Claude Code keeps in its `.claude.json`: the MCP
+servers you added for yourself, and which project folders you trust. Claude Code can ask
+again whether it trusts a folder the first time the backup account opens it, and the
+session waits for your answer.
+
 ## Use from the shell
 
 ```sh

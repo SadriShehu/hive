@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sadrishehu/hive/internal/account"
 	"github.com/sadrishehu/hive/internal/adapters"
 	"github.com/sadrishehu/hive/internal/agent"
 	"github.com/sadrishehu/hive/internal/paths"
@@ -65,7 +66,9 @@ func runHook(tool string, args []string, f hookFlags) error {
 		return err
 	}
 	defer st.Close()
-	tr := tracker.New(st, adapters.All(), &tracker.System{})
+	cfg := adapters.Current()
+	tr := tracker.New(st, cfg.Adapters, &tracker.System{})
+	tr.Accounts = cfg.Accounts
 	if os.Getenv("HIVE_DEBUG") != "" {
 		tr.Logf = logInfo
 	}
@@ -74,6 +77,12 @@ func runHook(tool string, args []string, f hookFlags) error {
 	var errs []error
 	for _, ev := range events {
 		errs = append(errs, tr.Ingest(ev))
+		if ev.Failure != "" {
+			logInfo("%s turn failed: %s", store.ID(ev.Tool, ev.SessionID), ev.Failure)
+		}
+		if ev.AccountLimited && len(account.NamesInOrder(cfg.Accounts, ev.Tool)) > 1 {
+			startAccountSwitch(store.ID(ev.Tool, ev.SessionID), account.NameOrDefault(os.Getenv(account.Env)))
+		}
 	}
 	return errors.Join(errs...)
 }

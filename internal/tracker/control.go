@@ -31,6 +31,7 @@ type LaunchOptions struct {
 	Env      map[string]string // more variables for the window, next to HIVE_PARENT
 	Session  string            // tmux session for the window; "" means tmux.HomeSession
 	Detached bool              // open the window without switching to it
+	Account  string
 }
 
 // Launched is where an agent now runs, and as what.
@@ -98,7 +99,13 @@ func (t *Tracker) Launch(ctx context.Context, o LaunchOptions) (Launched, error)
 	if err != nil {
 		return Launched{}, err
 	}
-	env := map[string]string{}
+	env, err := t.accountEnv(o.Tool, o.Account)
+	if err != nil {
+		return Launched{}, err
+	}
+	if env == nil {
+		env = map[string]string{}
+	}
 	for k, v := range o.Env {
 		env[k] = v
 	}
@@ -171,13 +178,17 @@ func (t *Tracker) Resume(s store.Session, prompt string, o LaunchOptions) (Launc
 	if err != nil {
 		return Launched{}, err
 	}
+	env, err := t.resumeEnv(s, o.Account)
+	if err != nil {
+		return Launched{}, err
+	}
 	cwd, err := folder(s.Cwd)
 	if err != nil {
 		cwd = paths.Home() // the project folder is gone; the tool will say what it can
 	}
 	started := t.World.Now()
 	pane, err := t.newWindow(tmux.Window{Session: o.Session, Name: windowName(s.Tool, cwd),
-		Dir: cwd, Env: t.memberEnv(s.ID), Argv: argv, Detached: o.Detached})
+		Dir: cwd, Env: env, Argv: argv, Detached: o.Detached})
 	if err != nil {
 		return Launched{}, err
 	}
@@ -243,8 +254,7 @@ func (t *Tracker) Stop(s store.Session) error {
 	}
 	for _, p := range t.World.Panes() {
 		if p.ID == s.Pane && p.PID == s.PID {
-			_, err := tmux.Run("kill-pane", "-t", p.ID)
-			return err
+			return t.killPane(p.ID)
 		}
 	}
 	return syscall.Kill(s.PID, syscall.SIGTERM)
