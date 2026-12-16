@@ -62,7 +62,7 @@ func runUI(popup bool) error {
 	}
 	defer st.Close()
 	cfg := adapters.Current()
-	return tui.Run(tui.NewLiveOps(st, cfg.Adapters, cfg.Models, cfg.Fusion, teamTemplates(cfg.Teams)), popup)
+	return tui.Run(tui.NewLiveOps(st, cfg.Adapters, cfg.Models, cfg.Fusion, teamTemplates(cfg.Teams), cfg.Accounts), popup)
 }
 
 // teamTemplates turns the config's [[team]] tables into what the form fills

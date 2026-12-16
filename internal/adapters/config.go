@@ -12,6 +12,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/sadrishehu/hive/internal/account"
 	"github.com/sadrishehu/hive/internal/agent"
 	"github.com/sadrishehu/hive/internal/fusion"
 	"github.com/sadrishehu/hive/internal/proc"
@@ -68,6 +69,7 @@ type Config struct {
 	Alerts   Alerts
 	Fusion   fusion.Settings
 	Teams    []Team
+	Accounts []account.Account
 }
 
 // Load returns the built-in adapters with the config file at path applied.
@@ -103,6 +105,7 @@ func LoadConfig(path string) (Config, error) {
 	cfg.Models = usage.NewCatalog(usage.Builtin(), file.Model)
 	cfg.Alerts = file.Alerts
 	cfg.Teams = file.Team
+	cfg.Accounts = file.Account
 	return cfg, nil
 }
 
@@ -117,11 +120,12 @@ type Alerts struct {
 var defaultAlerts = Alerts{Tmux: true}
 
 type configFile struct {
-	Agent  []Agent       `toml:"agent"`
-	Model  []usage.Model `toml:"model"`
-	Alerts Alerts        `toml:"alerts"`
-	Fusion Fusion        `toml:"fusion"`
-	Team   []Team        `toml:"team"`
+	Agent   []Agent           `toml:"agent"`
+	Model   []usage.Model     `toml:"model"`
+	Alerts  Alerts            `toml:"alerts"`
+	Fusion  Fusion            `toml:"fusion"`
+	Team    []Team            `toml:"team"`
+	Account []account.Account `toml:"account"`
 }
 
 func readConfig(path string) (configFile, error) {
@@ -157,6 +161,9 @@ func readConfig(path string) (configFile, error) {
 	}
 	if len(cfg.Alerts.Command) > 0 && cfg.Alerts.Command[0] == "" {
 		return configFile{}, fmt.Errorf("%s: alert command needs a program", path)
+	}
+	if err := account.Validate(cfg.Account); err != nil {
+		return configFile{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := checkTeams(path, cfg.Team); err != nil {
 		return configFile{}, err

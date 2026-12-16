@@ -60,6 +60,7 @@ func newTracker(st *store.Store) *tracker.Tracker {
 	tr := tracker.New(st, cfg.Adapters, &tracker.System{})
 	tr.Models = cfg.Models
 	tr.Fusion = cfg.Fusion
+	tr.Accounts = cfg.Accounts
 	return tr
 }
 

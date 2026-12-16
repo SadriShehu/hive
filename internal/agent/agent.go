@@ -60,6 +60,9 @@ type Event struct {
 	Transcript string
 	Prompt     string
 
+	AccountLimited bool
+	Failure        string
+
 	// EnvFile is a file whose exports reach the agent's shell tool (Claude's
 	// CLAUDE_ENV_FILE). hive writes HIVE_PARENT there on Start so everything
 	// the agent spawns knows its parent.

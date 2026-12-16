@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sadrishehu/hive/internal/account"
 	"github.com/sadrishehu/hive/internal/agent"
 	"github.com/sadrishehu/hive/internal/fusion"
 	"github.com/sadrishehu/hive/internal/proc"
@@ -101,6 +102,9 @@ type Tracker struct {
 	// StartWindow replaces the tmux call that opens a window for a new agent,
 	// for tests; it is tmux.NewWindow when nil.
 	StartWindow func(tmux.Window) (tmux.Pane, error)
+
+	Accounts []account.Account
+	Pause    func(time.Duration)
 
 	Models usage.Catalog
 	Fusion fusion.Settings // what `auto` means when picking a model
@@ -269,7 +273,9 @@ func (t *Tracker) Ingest(ev agent.Event) error {
 	}
 	switch ev.Type {
 	case agent.Idle, agent.Start:
-		t.deliverable(id)
+		if !(ev.AccountLimited && t.hasBackupAccount(ev.Tool)) {
+			t.deliverable(id)
+		}
 	case agent.End:
 		if exists && !internal {
 			if err := t.handOffRoles(cur, at); err != nil {

@@ -448,6 +448,44 @@ then the ones it ends with, then any run of them, the current generation winning
 A name that matches nothing, or several (two providers in opencode), is refused with the
 models the tool runs. `default` is the tool's default, as an empty model is.
 
+## Backup accounts
+
+A second Claude account takes over when the first reaches its usage limit.
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| How a session runs as another account | `CLAUDE_CONFIG_DIR` in the environment of its window, set to the `config_dir` of an `[[account]]` table | It is Claude Code's own way to hold two logins, and the session keeps Remote Control and the claude.ai connectors, which a token from `claude setup-token` loses |
+| How the session is found there | `hive account setup` links `projects` of the default folder into the account's folder | `claude --resume` reads `<config dir>/projects`; one shared folder means one transcript, whichever account writes it |
+| How it behaves the same | the setup also links `settings.json`, `CLAUDE.md`, `skills`, `plugins`, `hooks`, `agents`, `commands`, `keybindings.json`, `plans` and `file-history` | hive's hooks and the user's own must still run. A fixed list, not "everything": the login, the daemon and the caches belong to one account |
+| What the setup never touches | an entry the folder already has of its own; a `projects` folder of its own stops the setup | Nothing of the user's is replaced, and two transcript folders can't be merged safely |
+| When a switch is refused | before the stop, if the account's `projects` is not the default one | A session reopened where its transcript isn't would be lost in an error pane |
+| Claude Code's dialog on a resume with another account ("This session belongs to another account") | off for the windows hive reopens, with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, only when an `[[account]]` exists | The dialog waits for a key press, so the session would not continue by itself; adding the account is the user's consent |
+| The signal | Claude's `StopFailure` hook with `error` `rate_limit` and a message that says "hit your" or "usage limit" | A short API rate limit and a server error also end a turn, and must not move a session |
+| Which sessions move | only the one that reported the limit | Stopping a session in the middle of a turn loses work; each session reports for itself |
+| How long an account is out | until the reset of the full window in its last status-line report, else 5 hours | The hook gives no reset time; a wrong guess corrects itself at the next failed turn |
+| Order | `default` (the tool's own login), then each `[[account]]` in file order; the first not at its limit | The main account is used again as soon as it can be |
+
+A limited turn is `Idle` like any other, with `AccountLimited` set on the event. `hive hook`
+then starts `hive account switch <id> --limited <account>` as a process of its own, as it
+does for mail delivery: the hook is a child of the process that must stop. The account a
+session runs with is `HIVE_ACCOUNT` in its environment, which hooks and the status line
+inherit. A limited turn doesn't trigger mail delivery when a backup exists: the pane is
+about to close, and the reopened session's `Start` delivers the mail. Every failed turn is
+logged with its `error` and the start of its message.
+
+The switch is `Stop`, a wait until the process is gone, then `Resume` with the account and
+a message to continue, in the tmux session of the old pane. `Resume` already keeps a
+member's roles. `Launch` and `Resume` both add the account's environment when the account
+to start with isn't `default`. The default folder is `CLAUDE_CONFIG_DIR` if the user set
+one, else `~/.claude`; inside a backup session (`HIVE_ACCOUNT` set) it is `~/.claude`.
+
+Limits are in `account_limits (tool, account, limited_until, at)`. Rate-limit windows of
+a backup account are stored as `claude@<name>` in `quota_limits`, so they don't replace
+the default account's; picking a model looks at the account new sessions start with.
+
+Not shared, and so different in a backup session: Claude Code's `.claude.json` in the
+folder, which holds the login, the user's own MCP servers and the trusted project folders.
+
 ## CLI
 
 Every tree action is also a command, so agents can run agents of their own. A session is
@@ -483,6 +521,7 @@ Housekeeping, and For tmux and hooks.
 | `hive install [claude\|opencode\|copilot\|codex\|tmux] [--key a] [--next-key A] [--dry-run]` | connect tools and bind the popup and needs-you keys; idempotent, backs up first; `--dry-run` prints a unified diff of every file and changes nothing |
 | `hive uninstall [...] [--dry-run]` | remove exactly what install added; `--dry-run` shows the removal first |
 | `hive doctor` | check hive on PATH, tmux, the popup key, the database, the config, every tool's hooks, and the `ERROR` lines logged in the last day, with the last three |
+| `hive account ls` · `setup <name>` · `switch <id> --to <name>` · `reset <name>` | [backup accounts](#backup-accounts): list them, share the default folder with one, move a session to another, forget a limit |
 | `hive team …` | [teams](#teams): start one, follow its channel, write to its members |
 | `hive hook <tool>` | for integrations only; prints nothing, always exits 0 |
 | `hive completion <shell>` | print the shell's completion script; its dynamic values come from the database, read-only |
@@ -960,6 +999,7 @@ internal/
     copilot/    user-level hooks, session store import, preview, delete
     codex/      hooks.json, rollout and state DB import, preview, delete
   adapters/     the built-in adapters, with config.toml applied
+  account/      backup accounts: the [[account]] table, its checks, the shared folder setup and the environment of a run
   tracker/      linking, liveness, sync, launch/resume/send/stop, trash and purge, lookup, who needs you, wait, teams
   store/        SQLite: sessions, trash, launches, spawn hints, import state, inputs, teams
   team/         the rules of teams that need no database: roles, the brief, the envelope, when to deliver

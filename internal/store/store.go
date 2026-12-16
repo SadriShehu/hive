@@ -205,6 +205,7 @@ var migrations = []string{
 	// The rate-limit windows each tool's account last reported, for the
 	// channel view. Like the trash, it can run twice.
 	quotaSchema,
+	accountLimitSchema,
 }
 
 // Open opens (creating if needed) the database at path.

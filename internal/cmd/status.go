@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sadrishehu/hive/internal/account"
 	"github.com/sadrishehu/hive/internal/paths"
 	"github.com/sadrishehu/hive/internal/store"
 )
@@ -208,7 +209,7 @@ func captureRateLimits(st *store.Store, data []byte) {
 	if json.Unmarshal(data, &payload) != nil || payload.RateLimits == nil {
 		return
 	}
-	q := store.Quota{Tool: "claude", At: time.Now().Unix()}
+	q := store.Quota{Tool: store.QuotaKey("claude", os.Getenv(account.Env)), At: time.Now().Unix()}
 	if w := payload.RateLimits.Five; w != nil {
 		q.FiveUsed, q.FiveReset = w.UsedPercentage, w.ResetsAt
 	}

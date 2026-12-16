@@ -311,3 +311,41 @@ func TestLoadRejectsTeamMistakes(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigAccounts(t *testing.T) {
+	cfg, err := LoadConfig(writeConfig(t, `
+[[account]]
+tool       = "claude"
+name       = "backup"
+config_dir = "~/.claude-backup"
+
+[[account]]
+tool       = "claude"
+name       = "second"
+config_dir = "~/.claude-second"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Accounts) != 2 || cfg.Accounts[0].Name != "backup" || cfg.Accounts[0].ConfigDir != "~/.claude-backup" ||
+		cfg.Accounts[1].Name != "second" {
+		t.Fatalf("accounts = %+v", cfg.Accounts)
+	}
+}
+
+func TestLoadRejectsAccountMistakes(t *testing.T) {
+	for name, text := range map[string]string{
+		"unknown key":  "[[account]]\ntool = \"claude\"\nname = \"backup\"\nconfig_dir = \"~/b\"\ntoken = \"secret\"\n",
+		"another tool": "[[account]]\ntool = \"codex\"\nname = \"backup\"\nconfig_dir = \"~/b\"\n",
+		"no folder":    "[[account]]\ntool = \"claude\"\nname = \"backup\"\n",
+		"default name": "[[account]]\ntool = \"claude\"\nname = \"default\"\nconfig_dir = \"~/b\"\n",
+	} {
+		cfg, err := LoadConfig(writeConfig(t, text))
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if len(cfg.Accounts) != 0 {
+			t.Errorf("%s: a bad config kept the accounts: %+v", name, cfg.Accounts)
+		}
+	}
+}

@@ -96,16 +96,18 @@ func (a *Adapter) projectsDir() string {
 
 // hookInput is the JSON Claude Code pipes to every hook command.
 type hookInput struct {
-	SessionID           string `json:"session_id"`
-	TranscriptPath      string `json:"transcript_path"`
-	Cwd                 string `json:"cwd"`
-	HookEventName       string `json:"hook_event_name"`
-	Prompt              string `json:"prompt"`
-	NotificationType    string `json:"notification_type"`
-	Message             string `json:"message"`
-	AgentID             string `json:"agent_id"`
-	AgentType           string `json:"agent_type"`
-	AgentTranscriptPath string `json:"agent_transcript_path"`
+	SessionID            string `json:"session_id"`
+	TranscriptPath       string `json:"transcript_path"`
+	Cwd                  string `json:"cwd"`
+	HookEventName        string `json:"hook_event_name"`
+	Prompt               string `json:"prompt"`
+	NotificationType     string `json:"notification_type"`
+	Message              string `json:"message"`
+	AgentID              string `json:"agent_id"`
+	AgentType            string `json:"agent_type"`
+	AgentTranscriptPath  string `json:"agent_transcript_path"`
+	Error                string `json:"error"`
+	LastAssistantMessage string `json:"last_assistant_message"`
 }
 
 // ParseHook reads one Claude Code hook invocation.
@@ -132,8 +134,12 @@ func (a *Adapter) ParseHook(stdin []byte, _ []string, getenv func(string) string
 		ev.Type = agent.Busy
 	case "Notification":
 		ev.Type = notificationEvent(in)
-	case "Stop", "StopFailure":
+	case "Stop":
 		ev.Type = agent.Idle
+	case "StopFailure":
+		ev.Type = agent.Idle
+		ev.AccountLimited = hitAccountLimit(in)
+		ev.Failure = failureText(in)
 	case "SessionEnd":
 		ev.Type = agent.End
 	case "SubagentStart", "SubagentStop":
@@ -145,6 +151,23 @@ func (a *Adapter) ParseHook(stdin []byte, _ []string, getenv func(string) string
 		ev.Type = agent.Update
 	}
 	return []agent.Event{ev}, nil
+}
+
+func failureText(in hookInput) string {
+	const longestMessage = 120
+	message := []rune(in.LastAssistantMessage)
+	if len(message) > longestMessage {
+		message = message[:longestMessage]
+	}
+	return strings.TrimSpace(in.Error + ": " + string(message))
+}
+
+func hitAccountLimit(in hookInput) bool {
+	if in.Error != "rate_limit" {
+		return false
+	}
+	message := strings.ToLower(in.LastAssistantMessage)
+	return strings.Contains(message, "hit your") || strings.Contains(message, "usage limit")
 }
 
 func notificationEvent(in hookInput) agent.EventType {
