@@ -51,6 +51,7 @@ func newDoctorCmd() *cobra.Command {
 			checkTmux(c)
 			checkStore(c)
 			checkAgents(c)
+			checkServe(c)
 			checkLog(c)
 			if c.problems > 0 {
 				return fmt.Errorf("%d problem(s)", c.problems)

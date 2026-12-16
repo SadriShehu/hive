@@ -21,7 +21,8 @@ Settled before coding started; the Copilot adapter and the config format came la
 | Tools' own subagents | Shown by default | Claude Task agents, opencode task sessions and Codex's spawned threads appear as children; `i` hides them |
 | Popup key | prefix + `a` (Ctrl+b a) | `hive install tmux --key` changes it |
 | Needs-you key | prefix + `A` | `hive install tmux --next-key` changes it; it runs `hive jump --next` for the client that pressed it |
-| Telling you an agent needs you | a tmux message by default; desktop notifications and the status-line count are opt-in | The hook that records the wait sends it, so there is still no daemon; `hive install` never edits `status-right`, which people style themselves |
+| Telling you an agent needs you | a tmux message by default; desktop notifications and the status-line count are opt-in | The hook that records the wait sends it, so tracking and alerts need no daemon; `hive install` never edits `status-right`, which people style themselves |
+| A browser, for a phone or tablet | `hive serve`, an opt-in server in the same binary | The one process of hive's that stays running, and only when you start it; nothing else depends on it. See [Web app](#web-app) |
 | Waiting on agents | `hive wait` polls the database | A message hive gave an agent counts until a turn ending after it, so a `wait` right after `send` never takes the turn before for the reply |
 | Spawn direction | Any tool can spawn any tool | One mechanism in the core links every direction; adapters only report |
 | Codex | Built once it was installed | Tested live against Codex 0.158; Codex asks once, in an interactive session, to trust new hooks |
@@ -40,7 +41,7 @@ flowchart TB
     copilot["Copilot CLI<br/>hooks/hive.json"]
     codex["Codex<br/>hooks.json"]
   end
-  subgraph bin["hive: one Go binary, no daemon"]
+  subgraph bin["hive: one Go binary, no daemon unless you start hive serve"]
     hook["hive hook<br/>finds the parent and pane, sets status, prints nothing"]
     sync["hive sync<br/>imports past sessions, links old spawns"]
     db[("hive.db (SQLite)<br/>sessions, trash, launches, spawn hints, cursors")]
@@ -55,7 +56,9 @@ flowchart TB
 
 - hive never wraps an agent. It starts the real binary in a tmux window and gets out of the way.
 - Agents report themselves. Each tool gets a small integration that calls `hive hook <tool>`;
-  nothing of hive's runs in the background.
+  nothing of hive's runs in the background. The one exception is `hive serve`, which you
+  start yourself to reach hive from a browser; hooks, the TUI and every other command
+  open the database directly and never talk to it.
 - Tools are adapters. Everything tool-specific sits behind one interface, or a few lines of
   config; linking, liveness, tmux control and the TUI are shared.
 
@@ -505,6 +508,7 @@ Housekeeping, and For tmux and hooks.
 | `hive new <tool\|auto> [-p text] [--model name\|auto] [--mode provider\|model] [--dry-run] [--cwd dir] [--parent auto\|none\|<id>] [--wait] [--focus]` | start an agent in a background tmux window, linked under the calling agent; print its ID. `auto` [picks the model](#picking-the-model), and the tool too |
 | `hive models [tool] [--json]` | what each installed tool can run, with the ratings `auto` picks by |
 | `hive send <id> [text \| -]` | type into its pane and press Enter; an ended session reopens with the message |
+| `hive keys <id> <key>...` | press single keys in its pane, with no text and no Enter of its own, to answer a permission prompt or a menu: `Enter Escape Up Down Left Right Tab BTab Space BSpace 0`–`9 y n C-c`, as tmux names them; any other key is refused, and it is not a message, so `hive wait` ignores it |
 | `hive tail <id> [-n 40] [--json]` | print the end of its transcript |
 | `hive diff <id> [--stat] [--json]` | what it changed, through git and the user's pager: a worktree member's branch since the base, then its uncommitted files; anything else's uncommitted folder |
 | `hive wait <id>... [--any] [--timeout d]` | block until each has answered what hive gave it and is idle, needs you, or has ended; print `<id> <idle\|attention\|exited>` as each gets there |
@@ -523,6 +527,9 @@ Housekeeping, and For tmux and hooks.
 | `hive doctor` | check hive on PATH, tmux, the popup key, the database, the config, every tool's hooks, and the `ERROR` lines logged in the last day, with the last three |
 | `hive account ls` · `setup <name>` · `switch <id> --to <name>` · `reset <name>` | [backup accounts](#backup-accounts): list them, share the default folder with one, move a session to another, forget a limit |
 | `hive team …` | [teams](#teams): start one, follow its channel, write to its members |
+| `hive serve [--addr 127.0.0.1:7878] [--host name] [--login user]` | the [web app](#web-app), here until Ctrl+C |
+| `hive serve start` · `stop` · `status` | run it in window `hive-serve` of the `hive` tmux session; stop it; say where it runs |
+| `hive serve pair` · `devices` · `revoke <device>` | print a link and a code that let one browser in, once, within 5 minutes; list the paired browsers; take one's access away |
 | `hive hook <tool>` | for integrations only; prints nothing, always exits 0 |
 | `hive completion <shell>` | print the shell's completion script; its dynamic values come from the database, read-only |
 
@@ -957,6 +964,148 @@ Tables in migrations that can run twice, as the trash's can:
   was muted.
 - `team_trash` — a team in the trash, and when it went.
 
+## Web app
+
+`hive serve` serves the tree, an agent's screen and transcript, a message box, a bar of
+single keys, stop and reopen, and each team's channel and board to a browser, so a phone
+or tablet can follow agents and answer them. The [README](README.md#from-a-phone-or-tablet)
+covers its use.
+
+### Decisions
+
+Settled on 16 December 2026, before the build.
+
+| # | Topic | Decision | Consequence |
+| --- | --- | --- | --- |
+| 1 | A process that stays running | An opt-in server; it can run in the background | hive had no daemon. Tracking, alerts, the TUI and the CLI still have none: `hive serve` holds no state another command needs, and when it stops only the browser loses access |
+| 2 | Reaching the machine | Tailscale Serve | The server listens on `127.0.0.1` only; Tailscale gives the tailnet an HTTPS name for it. No public tunnel, ever |
+| 3 | Devices | An iPhone, with Safari | iOS sets the rules for the Home Screen app and, later, web push |
+| 4 | What a browser can do | Everything hive does today, built in phases; deleting for good stays on the desktop | Version 1: read, send, keys, stop, reopen, team say. Starting an agent, board edits and the trash come later. A call the browser doesn't use isn't served |
+| 5 | Starting a team | Yes, from templates, in a later phase | |
+| 6 | The agent's pane | A snapshot of the screen, the transcript, and a key bar | No terminal emulator and no WebSocket in version 1; a live terminal waits for a trial of tmux control mode |
+| 7 | Alerts on the phone | In the page in version 1; web push later | `[alerts] command` can reach a phone today through an outside service, which then sees session titles |
+| 8 | Front end | Static files, Preact and htm vendored, no build step | `go build` stays the only build; no Node in the repo |
+| 9 | Who runs the server | A window of the `hive` tmux session (`hive serve start`); the foreground for development | It lives as long as tmux does, which is as long as agents can run. No launchd agent |
+| 10 | Dependencies | No new Go module in version 1 | `net/http`, server-sent events and `go:embed` from the standard library |
+| 11 | Who is let in | A paired device's cookie and secret, and on the tailnet name the Tailscale login too | Either alone isn't enough from outside the machine |
+| 12 | Before the first use from outside | A security review by an agent, then by the owner | |
+
+### How it works
+
+```mermaid
+flowchart LR
+  phone["browser on a phone"] -->|"HTTPS, tailnet only"| ts["tailscale serve"]
+  ts -->|"127.0.0.1:7878"| serve["hive serve"]
+  serve --> ops["internal/ops<br/>the calls the TUI makes"]
+  ops --> db[("hive.db")]
+  ops --> tmux["tmux panes"]
+  hooks["hive hook"] -->|writes| db
+```
+
+- **One loop.** The store has no change feed, and liveness comes from `ps` and tmux, so the
+  server polls as the TUI does: `Refresh` and the teams every 1.5 s while a browser
+  listens, every 10 s while none does. Between ticks it reads `PRAGMA data_version` twice
+  a second on one read-only connection, which changes when a hook writes, and refreshes at
+  once. Its own writes change that value too, so it takes a new base after each refresh.
+  No request handler refreshes on its own unless what the loop holds is older than 1.5 s.
+- **Two streams, server-sent events.** `/api/events` sends the whole state (tree, counts,
+  teams, boards) once, on connect; after that only what changed: the sessions and teams
+  whose hash differs, the IDs that left, and the order when it moved, plus new channel
+  messages and each session that starts to need you. `/api/pane/events` sends one pane's
+  screen, captured once a second and only while a browser watches it, as raw ANSI text
+  with a hash. A listener that falls behind is dropped; the browser connects again and
+  gets the whole state. The server keeps no event history.
+- **Small on the wire.** Every hook event writes its session's `updated_at` and
+  `status_at`, and a working agent sends one at each tool call, so the state differs at
+  nearly every tick. Sending all of it each time cost about 430 KB a second, measured on
+  a real database of 48 sessions and 8 teams whose state was 649 KB. So the state
+  carries only the first line of a session's last prompt and of a task's body (200
+  characters at most, with a flag when more exists; `/api/session` and `/api/team/task`
+  give the whole text), changes go out as above, and JSON answers over 1 KiB and both
+  streams are gzipped when the browser accepts it, flushed after every event. With a
+  stand-in backend of that size, three sessions changing at a tick cost about 4 KB plain
+  and under 1 KB gzipped, a channel message about 9 KB plain (its whole team goes out),
+  and a connect about 106 KB plain and 26 KB gzipped
+  (`TestTheBytesOnTheWireWithDataOfTheRealSize` prints the numbers). A team's goal, its
+  members' prompts and a task's note are not cut: the pages show them.
+- **The allowed actions come from the server.** Each session carries whether it can take a
+  message, keys, a stop or a reopen, and the sentence that says why not; the same rules
+  `Tracker.Send`, `Keys` and `Stop` apply (`InputRefusal`, `KeyRefusal`, `StopRefusal`),
+  so the browser computes none.
+- **Keys and the stale screen.** A snapshot can be a second old, and a key meant for one
+  prompt could land on the next. The keys call carries the hash of the screen the browser
+  showed; the server captures the pane again and refuses with the new screen when it
+  differs. `Escape` and `C-c` skip the check, since a working agent redraws every second
+  and those are the keys that interrupt it; `force` skips it for the rest. One lock per
+  pane covers the check, the keys and a send, so two requests never interleave in a pane.
+- **Its own types.** The API's JSON is defined in `internal/web`, not on the store's
+  structs, so a change to the store doesn't change the contract by accident.
+- **No schema change.** Paired devices live in `web.json`, and the running server's
+  address, pid and admin key in `serve.json`, both mode 0600 in the data folder.
+
+### Who gets in
+
+Reaching the server is a shell on the machine: it types into agents that run with your
+permissions. Each request passes these checks, in this order.
+
+1. **Host.** Only `127.0.0.1`, `localhost` and `[::1]` with the server's port, and the name
+   given with `--host`. This stops DNS rebinding, where a hostile page points a name of
+   its own at `127.0.0.1`.
+2. **Local or not.** A request counts as made on the machine only when the connection
+   itself comes from a loopback address, its Host is a loopback name, and it carries no
+   `X-Forwarded-*` or `Tailscale-*` header. So one that came through a proxy, or straight
+   from another machine, is never local, whatever its headers say.
+3. **The Tailscale login.** When `--login` is set, a request that isn't local must carry
+   that login in `Tailscale-User-Login`, and over a loopback connection, which is where
+   `tailscale serve` connects from: straight from another machine the header proves
+   nothing and the request is refused. A local program can still forge the header, and so
+   can a tailnet device if Tailscale forwards raw TCP instead of proxying HTTP, which is
+   why the login only ever adds to the cookie.
+4. **Same site.** A POST must name an allowed Origin and be `application/json`; a read of
+   `/api/` or `/static/` with `Sec-Fetch-Site` set must be `same-origin`. No CORS headers.
+5. **The device: a cookie and a secret.** `hive serve pair` prints a link with a code that
+   works once, for five minutes; the browser trades it for two random 256-bit values. One
+   is a cookie (`HttpOnly`, `SameSite=Strict`, `Secure` unless local, 90 days). The other
+   comes back in the answer, is kept in the page's `localStorage`, and travels in the
+   `X-Hive-Device` header, never in a URL. Every `/api/` call and both streams need the
+   two together, from the same device; the server keeps only their hashes. The cookie
+   alone opens the app's own files and nothing else.
+   A browser sends a cookie to every port of its host, so another server on `127.0.0.1`,
+   or on the Tailscale name, that you open in the same browser would receive it;
+   `localStorage` belongs to one scheme, host and port, so the secret stays with hive's
+   own pages. That is also why the streams are read with `fetch` and not `EventSource`,
+   which can set no header. A script running in hive's page could read the secret; the
+   Content-Security-Policy and the text-nodes-only rule below are what keep one out.
+   A browser that pairs again, because Safari cleared its storage or it paired before the
+   secret existed, replaces its own old entry: a pair that succeeds removes the device
+   whose cookie came with the request.
+   Five wrong codes in a minute stop pairing for that minute, for everyone.
+   `hive serve revoke` removes a device and closes its open streams at once. Ninety days
+   after pairing the server does the same by itself: the cookie's own end date only binds
+   a browser that keeps to it.
+
+**No request can hold the server for long.** The headers have 10 s to arrive and the whole
+request 20 s; a body ends at 256 KiB on every route; an answer has 60 s to leave, and one
+event of a stream 10 s, its compression included, so a reader that stops reading loses its
+stream and not just its place. An idle connection closes after two minutes. A device has
+at most 16 streams open, two for each visible page, and opening one more ends its oldest:
+past 16 they are leftovers of lost connections, and refusing the new one would lock out
+the phone that just came back. Connections that never pair are bounded by these times, not
+counted.
+
+The `hive serve` commands reach the running server through `/admin/` routes, which take
+only the admin key from `serve.json`, only when local, and never a cookie: whoever can read
+your files can pair a device, and nobody else. Every response carries
+`Content-Security-Policy: default-src 'self'`, and everything an agent wrote (screens,
+transcripts, titles, channel messages) reaches the page as text nodes only. Each call that
+changes something is logged to `hive.log` with the device; a message's text is not.
+
+### Not yet
+
+Starting an agent or a team, board edits, pause and stop of a team, usage, changes, the
+trash, web push, the Home Screen manifest and a live terminal. Deleting for good, `hive
+install` and the config stay off the web for good.
+
 ## Edge cases and safety
 
 | Case | Handling |
@@ -976,6 +1125,21 @@ Tables in migrations that can run twice, as the trash's can:
 | Codex hooks not yet trusted | Codex skips them, even in `codex exec`, until they are accepted once in an interactive `codex` |
 | Two Codex TUIs in one folder | Codex's hooks run in its daemon, so hive matches a TUI it didn't open only when it is the only one in its folder; until one ends, neither gets a pane |
 | A config file with mistakes | ignored whole; `hive doctor` reports it |
+| `hive serve` asked to listen beyond `127.0.0.1` | refused, with the reason, unless `--i-know-this-is-remote-shell-access` is passed |
+| `hive serve` started twice | the port is the lock: the second says where the first runs and how to stop it |
+| `serve.json` left by a crash, its pid now another program's | a state file counts only while its pid is a `hive serve`; otherwise it is removed |
+| hive upgraded while `hive serve` runs | it keeps running the old binary; `hive serve status` and `hive doctor` say so, and a page whose contract number differs reloads itself |
+| A key tapped on a screen that changed | refused with the new screen, unless it is `Escape` or `C-c` or the browser sends `force` |
+| A phone drops off the network or sleeps | its stream ends; on return the browser connects again and takes the whole state. No message is queued for later: one that arrives late could reach an agent in a different state |
+| A link from another web site to the web app | `SameSite=Strict` keeps the cookie off that first request, so the pair page shows; it asks `/api/version` first, and when the device is paired it opens the app by itself, once |
+| A request straight from another machine, with the remote flag passed | never local: no admin call, a cookie only over HTTPS, and with `--login` set refused outright, header or not |
+| A phone reconnects again and again and leaves its old streams behind | its 17th stream ends its oldest |
+| Three windows showing a session at once, on `http://127.0.0.1:7878` | Chrome opens six connections to an address over HTTP/1.1 and their streams hold all six, so every button waits until a window is hidden or closed; two windows are fine, and hidden tabs hold no stream. HTTP/2, which a browser can use through `tailscale serve`, has no such limit; that is expected, not tested |
+| An action gets no answer: a lost connection, a slow network, all six connections in use | the page gives up after 30 s, says the action may have happened and where to look, keeps the text in the box, and never sends it again by itself |
+| An action breaks inside `hive serve` after it reached the agent | it is still answered, with an error that says it may be done already: Chrome by itself repeats a POST whose reused connection closes unanswered, and one message was seen to arrive three times |
+| A read of the usage table fails for a moment | the sessions keep the models they had, so nothing is sent as changed |
+| A browser asks for a subagent's screen | refused: it lives in its parent's pane and has none of its own, so `has_pane` is false and only its transcript shows |
+| A paired device is lost | `hive serve revoke` ends its access and its streams; remove it from the tailnet too |
 | A session in the trash reports in | a hook event or hive starting it takes it out of the trash, and a session deleted for good is recorded again; an import, a late end event or a child naming it as parent doesn't |
 | A tool fails to delete a session | deleting stops there: what went already is gone from hive too, and the rest stays in the trash with the error shown |
 | An older hive opens the database | it sets the schema version back; every migration since the trash can run again, and a newer version is never lowered |
@@ -1007,9 +1171,12 @@ internal/
   usage/        token counts and prices, the model catalog and its ratings
   spawn/        finds agent commands in shell history
   proc/         the process table
-  tmux/         windows, panes, paste, capture, messages, the key bindings
+  tmux/         windows, panes, paste, single keys, capture, messages, the key bindings
   tree/         the session tree and its filters
+  ops/          everything a front end asks of this machine: the TUI and the web server share it
   tui/          the tree UI, team nodes and the channel
+  web/          hive serve: the routes, the event streams, pairing and request checks
+    static/     the web app, embedded: plain HTML, CSS and JavaScript modules, Preact and htm vendored
   cmd/          the commands
   paths/        data, log and config locations
 ```
@@ -1058,3 +1225,9 @@ internal/
 - A claim about a tool (hook format, event names, flags) is checked against the installed
   binary, not its docs: the first Copilot adapter guessed its hook format wrong, which only
   that check caught.
+- The web app's own logic (routes, reconnect delays, the ANSI parser, the tree, session and
+  team rules) is tested in the browser, with no Node: `internal/web/static/tests.html`
+  runs 101 tests and shows `PASS` or the failures. Serve it from a plain file server
+  rooted at `internal/web` (`python3 -m http.server 8791 --bind 127.0.0.1`, then
+  `/static/tests.html`), not through `hive serve`: a typed address sends
+  `Sec-Fetch-Site: none`, which `hive serve` refuses for `/static/`.

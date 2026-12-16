@@ -35,7 +35,7 @@ func newRootCmd() *cobra.Command {
 	}
 	root.AddCommand(newHookCmd(), newInstallCmd(), newUninstallCmd(), newLsCmd(), newSyncCmd(),
 		newPopupCmd(), newUICmd(), newNewCmd(), newJumpCmd(), newResumeCmd(), newSendCmd(), newKeysCmd(),
-		newTailCmd(), newWaitCmd(), newUsageCmd(), newModelsCmd(), newKillCmd(), newDiffCmd(), newTeamCmd(), newRmCmd(), newTrashCmd(), newStatusCmd(), newDoctorCmd(), newAccountCmd())
+		newTailCmd(), newWaitCmd(), newUsageCmd(), newModelsCmd(), newKillCmd(), newDiffCmd(), newTeamCmd(), newRmCmd(), newTrashCmd(), newStatusCmd(), newDoctorCmd(), newAccountCmd(), newServeCmd())
 	groupHelp(root)
 	wireCompletion(root)
 	return root
@@ -51,7 +51,7 @@ func groupHelp(root *cobra.Command) {
 		{"sessions", "Sessions:", []string{"ls", "new", "send", "keys", "tail", "wait", "jump", "resume", "kill", "usage", "diff", "models", "account"}},
 		{"teams", "Teams:", []string{"team"}},
 		{"housekeeping", "Housekeeping:", []string{"sync", "rm", "trash", "uninstall"}},
-		{"tmux", "For tmux and hooks:", []string{"status", "popup", "hook"}},
+		{"tmux", "For tmux and hooks:", []string{"serve", "status", "popup", "hook"}},
 	}
 	byName := map[string]*cobra.Command{}
 	for _, c := range root.Commands() {

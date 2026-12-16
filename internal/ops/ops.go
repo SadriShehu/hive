@@ -20,7 +20,7 @@ import (
 	"github.com/sadrishehu/hive/internal/usage"
 )
 
-// Ops is everything a front end (the TUI, the web server) asks of the outside world. liveOps drives the
+// Ops is everything a front end (the TUI, the web server) asks of the outside world. Live drives the
 // tracker and tmux; tests substitute a fake.
 type Ops interface {
 	Refresh() ([]store.Session, error)
@@ -99,7 +99,7 @@ type TeamTemplateMember struct {
 	Prompt string
 }
 
-type liveOps struct {
+type Live struct {
 	st        *store.Store
 	adapters  []agent.Adapter
 	models    usage.Catalog
@@ -112,13 +112,13 @@ type liveOps struct {
 }
 
 // NewLive returns the Ops that act on this machine.
-func NewLive(st *store.Store, adapters []agent.Adapter, models usage.Catalog, settings fusion.Settings, templates []TeamTemplate, accounts []account.Account) Ops {
-	return &liveOps{accounts: accounts, st: st, adapters: adapters, models: models, fusion: settings, templates: templates,
+func NewLive(st *store.Store, adapters []agent.Adapter, models usage.Catalog, settings fusion.Settings, templates []TeamTemplate, accounts []account.Account) *Live {
+	return &Live{accounts: accounts, st: st, adapters: adapters, models: models, fusion: settings, templates: templates,
 		refresher: tracker.New(st, adapters, &tracker.System{})}
 }
 
 // tracker returns a tracker with a fresh view of processes and panes.
-func (o *liveOps) tracker() *tracker.Tracker {
+func (o *Live) tracker() *tracker.Tracker {
 	tr := tracker.New(o.st, o.adapters, &tracker.System{})
 	tr.Models = o.models
 	tr.Fusion = o.fusion
@@ -126,65 +126,67 @@ func (o *liveOps) tracker() *tracker.Tracker {
 	return tr
 }
 
-func (o *liveOps) Usages() (map[string]store.Usage, error) { return o.tracker().AllUsage() }
+func (o *Live) Usages() (map[string]store.Usage, error) { return o.tracker().AllUsage() }
 
-func (o *liveOps) Quotas() (map[string]store.Quota, error) { return o.st.Quotas() }
+func (o *Live) Quotas() (map[string]store.Quota, error) { return o.st.Quotas() }
 
-func (o *liveOps) Usage(ctx context.Context, s store.Session) (store.Usage, error) {
+func (o *Live) Usage(ctx context.Context, s store.Session) (store.Usage, error) {
 	return o.tracker().Usage(ctx, s)
 }
 
-func (o *liveOps) Refresh() ([]store.Session, error) {
+func (o *Live) Refresh() ([]store.Session, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.refresher.World = &tracker.System{}
 	return o.refresher.Refresh()
 }
 
-func (o *liveOps) Sync(ctx context.Context) error {
+func (o *Live) Sync(ctx context.Context) error {
 	_, err := o.tracker().Sync(ctx)
 	return err
 }
 
-func (o *liveOps) Tail(s store.Session, n int) ([]agent.Line, error) { return o.tracker().Tail(s, n) }
-func (o *liveOps) Capture(pane string) (string, error)               { return tmux.Capture(pane) }
-func (o *liveOps) Focus(pane string) error                           { return tmux.Focus(pane) }
-func (o *liveOps) CanResume(s store.Session) error                   { return o.tracker().CanResume(s) }
-func (o *liveOps) Stop(s store.Session) error                        { return o.tracker().Stop(s) }
-func (o *liveOps) Trash(s store.Session) ([]store.Session, error)    { return o.tracker().Trash(s) }
-func (o *liveOps) Trashed() ([]store.Session, error)                 { return o.st.Trashed() }
-func (o *liveOps) Restore(s store.Session) ([]store.Session, error)  { return o.tracker().Restore(s) }
+func (o *Live) Tail(s store.Session, n int) ([]agent.Line, error) { return o.tracker().Tail(s, n) }
+func (o *Live) Capture(pane string) (string, error)               { return tmux.Capture(pane) }
+func (o *Live) Focus(pane string) error                           { return tmux.Focus(pane) }
+func (o *Live) CanResume(s store.Session) error                   { return o.tracker().CanResume(s) }
+func (o *Live) Stop(s store.Session) error                        { return o.tracker().Stop(s) }
+func (o *Live) Trash(s store.Session) ([]store.Session, error)    { return o.tracker().Trash(s) }
+func (o *Live) Trashed() ([]store.Session, error)                 { return o.st.Trashed() }
+func (o *Live) Restore(s store.Session) ([]store.Session, error)  { return o.tracker().Restore(s) }
 
-func (o *liveOps) Purge(s store.Session) (tracker.Purged, error) {
+func (o *Live) Purge(s store.Session) (tracker.Purged, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	return o.tracker().Purge(ctx, s)
 }
 
-func (o *liveOps) Launch(opts tracker.LaunchOptions) (tracker.Launched, error) {
+func (o *Live) Launch(opts tracker.LaunchOptions) (tracker.Launched, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	return o.tracker().Launch(ctx, opts)
 }
 
-func (o *liveOps) Models(tool string) ([]string, error) {
+func (o *Live) Models(tool string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return o.tracker().ToolModels(ctx, tool)
 }
 
-func (o *liveOps) Fusion() fusion.Settings { return o.fusion }
+func (o *Live) Fusion() fusion.Settings { return o.fusion }
 
-func (o *liveOps) Resume(s store.Session, prompt string) (tracker.Launched, error) {
+func (o *Live) Resume(s store.Session, prompt string) (tracker.Launched, error) {
 	return o.tracker().Resume(s, prompt, tracker.LaunchOptions{})
 }
 
-func (o *liveOps) Send(s store.Session, text string) (string, error) {
+func (o *Live) Keys(s store.Session, keys []string) error { return o.tracker().Keys(s, keys) }
+
+func (o *Live) Send(s store.Session, text string) (string, error) {
 	return o.tracker().Send(s, text, tracker.LaunchOptions{})
 }
 
 // Copy puts text on the tmux paste buffer and, on macOS, the clipboard.
-func (o *liveOps) Copy(text string) error {
+func (o *Live) Copy(text string) error {
 	_, err := tmux.Run("set-buffer", "--", text)
 	if runtime.GOOS == "darwin" {
 		cmd := exec.Command("pbcopy")
@@ -194,16 +196,16 @@ func (o *liveOps) Copy(text string) error {
 	return err
 }
 
-func (o *liveOps) Popup(command string) error {
+func (o *Live) Popup(command string) error {
 	_, err := tmux.Run("display-popup", "-E", "-w", "95%", "-h", "90%", command)
 	return err
 }
 
-func (o *liveOps) Tools() []string { return o.tracker().InstalledTools() }
+func (o *Live) Tools() []string { return o.tracker().InstalledTools() }
 
-func (o *liveOps) TeamTemplates() []TeamTemplate { return o.templates }
+func (o *Live) TeamTemplates() []TeamTemplate { return o.templates }
 
-func (o *liveOps) Teams() (TeamSnapshot, error) {
+func (o *Live) Teams() (TeamSnapshot, error) {
 	var snap TeamSnapshot
 	var err error
 	if snap.Teams, err = o.st.Teams(); err != nil {
@@ -222,26 +224,26 @@ func (o *liveOps) Teams() (TeamSnapshot, error) {
 	return snap, err
 }
 
-func (o *liveOps) TrashTeam(tm store.Team) ([]store.Session, error) { return o.tracker().TrashTeam(tm) }
-func (o *liveOps) RestoreTeam(tm store.Team) ([]store.Session, error) {
+func (o *Live) TrashTeam(tm store.Team) ([]store.Session, error) { return o.tracker().TrashTeam(tm) }
+func (o *Live) RestoreTeam(tm store.Team) ([]store.Session, error) {
 	return o.tracker().RestoreTeam(tm)
 }
 
-func (o *liveOps) PurgeTeam(tm store.Team) (tracker.Purged, error) {
+func (o *Live) PurgeTeam(tm store.Team) (tracker.Purged, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	return o.tracker().PurgeTeam(ctx, tm)
 }
 
-func (o *liveOps) TeamFeed(teamID string, n int) ([]store.Message, error) {
+func (o *Live) TeamFeed(teamID string, n int) ([]store.Message, error) {
 	return o.st.Messages(teamID, n, false)
 }
 
-func (o *liveOps) TeamWaiting(teamID string) (map[int64][]string, error) {
+func (o *Live) TeamWaiting(teamID string) (map[int64][]string, error) {
 	return o.st.WaitingByMessage(teamID)
 }
 
-func (o *liveOps) TeamSay(teamID, to, text string) (string, error) {
+func (o *Live) TeamSay(teamID, to, text string) (string, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return "", err
@@ -257,7 +259,7 @@ func (o *liveOps) TeamSay(teamID, to, text string) (string, error) {
 	return strings.Join(parts, " · "), nil
 }
 
-func (o *liveOps) TeamPause(teamID string, paused bool) error {
+func (o *Live) TeamPause(teamID string, paused bool) error {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return err
@@ -265,7 +267,7 @@ func (o *liveOps) TeamPause(teamID string, paused bool) error {
 	return o.tracker().SetPaused(tm, paused)
 }
 
-func (o *liveOps) TeamLead(teamID, role string) error {
+func (o *Live) TeamLead(teamID, role string) error {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return err
@@ -273,7 +275,7 @@ func (o *liveOps) TeamLead(teamID, role string) error {
 	return o.tracker().SetLead(tm, role)
 }
 
-func (o *liveOps) TeamStop(teamID string) (int, error) {
+func (o *Live) TeamStop(teamID string) (int, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return 0, err
@@ -281,7 +283,7 @@ func (o *liveOps) TeamStop(teamID string) (int, error) {
 	return o.tracker().StopTeam(tm)
 }
 
-func (o *liveOps) TeamRunning(teamID string) ([]string, error) {
+func (o *Live) TeamRunning(teamID string) ([]string, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return nil, err
@@ -289,7 +291,7 @@ func (o *liveOps) TeamRunning(teamID string) ([]string, error) {
 	return o.tracker().TeamRunning(tm)
 }
 
-func (o *liveOps) TeamBranches(teamID string) (BranchReport, error) {
+func (o *Live) TeamBranches(teamID string) (BranchReport, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return BranchReport{}, err
@@ -309,11 +311,11 @@ func (o *liveOps) TeamBranches(teamID string) (BranchReport, error) {
 	return rep, err
 }
 
-func (o *liveOps) Changes(s store.Session, teamID, role string) (tracker.ChangeReport, error) {
+func (o *Live) Changes(s store.Session, teamID, role string) (tracker.ChangeReport, error) {
 	return o.tracker().Changes(s.Cwd, teamID, role)
 }
 
-func (o *liveOps) TeamStart(opts tracker.TeamOptions) (string, error) {
+func (o *Live) TeamStart(opts tracker.TeamOptions) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	tm, launched, err := o.tracker().NewTeam(ctx, opts)
@@ -335,11 +337,11 @@ func (o *liveOps) TeamStart(opts tracker.TeamOptions) (string, error) {
 	return text, nil
 }
 
-func (o *liveOps) TeamRead(teamID string, upTo int64) error { return o.st.MarkRead(teamID, upTo) }
+func (o *Live) TeamRead(teamID string, upTo int64) error { return o.st.MarkRead(teamID, upTo) }
 
 // Task changes come from the tree, as the user: the same tracker calls the
 // `hive team task` commands make.
-func (o *liveOps) TeamTaskAdd(teamID, title, body, owner string, after []int) (store.Task, error) {
+func (o *Live) TeamTaskAdd(teamID, title, body, owner string, after []int) (store.Task, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return store.Task{}, err
@@ -348,7 +350,7 @@ func (o *liveOps) TeamTaskAdd(teamID, title, body, owner string, after []int) (s
 	return task, err
 }
 
-func (o *liveOps) TeamTaskEdit(teamID string, n int, title, body, owner string, after []int) (store.Task, error) {
+func (o *Live) TeamTaskEdit(teamID string, n int, title, body, owner string, after []int) (store.Task, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return store.Task{}, err
@@ -356,7 +358,7 @@ func (o *liveOps) TeamTaskEdit(teamID string, n int, title, body, owner string, 
 	return o.tracker().EditTask(tm, n, title, body, owner, after)
 }
 
-func (o *liveOps) TeamTaskDone(teamID string, n int, note string) (store.Task, error) {
+func (o *Live) TeamTaskDone(teamID string, n int, note string) (store.Task, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return store.Task{}, err
@@ -365,7 +367,7 @@ func (o *liveOps) TeamTaskDone(teamID string, n int, note string) (store.Task, e
 	return task, err
 }
 
-func (o *liveOps) TeamTaskBlock(teamID string, n int, why string) (store.Task, error) {
+func (o *Live) TeamTaskBlock(teamID string, n int, why string) (store.Task, error) {
 	tm, err := o.st.TeamByID(teamID)
 	if err != nil {
 		return store.Task{}, err

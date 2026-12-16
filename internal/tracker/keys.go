@@ -17,10 +17,14 @@ var allowedKeys = []string{
 func AllowedKeys() []string { return slices.Clone(allowedKeys) }
 
 func (t *Tracker) CanKey(s store.Session) error {
+	return KeyRefusal(s, s.Pane != "" && t.paneExists(s.Pane))
+}
+
+func KeyRefusal(s store.Session, hasPane bool) error {
 	if s.Kind == store.KindInternal {
 		return errors.New("a subagent takes keys only through its parent")
 	}
-	if s.Pane != "" && t.paneExists(s.Pane) {
+	if hasPane {
 		return nil
 	}
 	if !s.Live() {
@@ -45,4 +49,24 @@ func (t *Tracker) Keys(s store.Session, keys []string) error {
 		return err
 	}
 	return t.press(s.Pane, keys)
+}
+
+func InputRefusal(s store.Session) error {
+	if !s.Live() {
+		return nil
+	}
+	switch s.Kind {
+	case store.KindInternal:
+		return errors.New("a subagent takes input only through its parent")
+	case store.KindHeadless:
+		return fmt.Errorf("it's a headless run (pid %d) and can't take input; send once it finishes", s.PID)
+	}
+	return fmt.Errorf("it runs outside tmux (pid %d), where hive can't type", s.PID)
+}
+
+func StopRefusal(s store.Session) error {
+	if s.PID <= 0 {
+		return errors.New("it isn't running as a process of its own")
+	}
+	return nil
 }

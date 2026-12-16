@@ -1,0 +1,124 @@
+@import "/static/theme.css";
+@import "/static/tree.css";
+@import "/static/session.css";
+@import "/static/team.css";
+
+#app {
+  height: 100%;
+}
+
+.app {
+  height: var(--viewport-height, 100%);
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.bar-offline {
+  padding: 8px 14px calc(8px);
+  padding-top: calc(8px + env(safe-area-inset-top));
+  background: var(--attention);
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+}
+
+.bar-offline.is-connecting {
+  background: var(--surface);
+  color: var(--dim);
+}
+
+.columns {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.column {
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.columns.has-detail .column-list { display: none; }
+.columns:not(.has-detail) .column-detail { display: none; }
+
+.bottom-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-bar a {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--dim);
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.bottom-bar a.is-current { color: var(--accent); }
+
+.badge {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--attention);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.empty {
+  padding: 40px 20px;
+  color: var(--dim);
+  text-align: center;
+}
+
+.notice {
+  margin: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--attention);
+  border-radius: 8px;
+  color: var(--attention);
+  font-size: 14px;
+}
+
+.columns.has-detail ~ .bottom-bar { display: none; }
+
+@media (min-width: 768px) {
+  .columns,
+  .columns.has-detail {
+    grid-template-columns: minmax(300px, 38%) 1fr;
+  }
+
+  .columns.has-detail .column-list,
+  .columns:not(.has-detail) .column-detail {
+    display: block;
+  }
+
+  .column-list { border-right: 1px solid var(--line); }
+
+  .columns.has-detail ~ .bottom-bar { display: grid; }
+}
+
+.bar-alert {
+  display: block;
+  padding: 10px 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
