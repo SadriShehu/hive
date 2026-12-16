@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +28,11 @@ func newAccountWorld(t *testing.T, backups ...string) *accountWorld {
 	tr, w := newWorld(t)
 	w.panes = []tmux.Pane{{ID: "%1", PID: 100, Session: "work"}}
 	w.add(100, 80, "claude")
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
 	tr.Accounts = accountsSetUp(t, w, backups...)
 	tr.Pause = func(time.Duration) {}
 	world := &accountWorld{tr: tr, w: w, nextPID: 500}
