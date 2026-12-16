@@ -17,16 +17,6 @@ import (
 // branchesEvery is how often a team's branches are read again.
 const branchesEvery = 10 * time.Second
 
-// BranchReport is what git says about a team: each member's branch on a
-// worktrees team, or the folder its members share.
-type BranchReport struct {
-	Worktrees   bool
-	Base        string
-	Trees       []tracker.WorktreeState
-	Head        string // the shared folder's branch, or short hash
-	Uncommitted int    // paths with changes in the shared folder
-}
-
 // branchFetch is a team's last report, when it came, and what failed.
 type branchFetch struct {
 	report BranchReport
