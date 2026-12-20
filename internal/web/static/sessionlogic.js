@@ -3,14 +3,14 @@ export const keyBar = [
   { label: 'Esc', key: 'Escape' },
   { label: '↑', key: 'Up' },
   { label: '↓', key: 'Down' },
-  { label: '←', key: 'Left' },
-  { label: '→', key: 'Right' },
   { label: '1', key: '1' },
   { label: '2', key: '2' },
   { label: '3', key: '3' },
   { label: '4', key: '4' },
   { label: 'y', key: 'y' },
   { label: 'n', key: 'n' },
+  { label: '←', key: 'Left' },
+  { label: '→', key: 'Right' },
   { label: 'Tab', key: 'Tab' },
   { label: '⇧Tab', key: 'BTab' },
   { label: '⌫', key: 'BSpace' },
@@ -55,6 +55,8 @@ const normalFontSize = 12;
 const largestFontSize = 14;
 
 export const smallestReadableFontSize = 7;
+const smallestComfortableFontSize = 10;
+const widerThanAPhone = 600;
 
 export const screenModes = [
   { mode: 'scroll', label: 'Scroll' },
@@ -78,7 +80,8 @@ export function fitsWhenReadable(width, cols) {
 
 export function defaultScreenMode(width, cols) {
   if (!width || !cols || exactFitFontSize(width, cols) >= normalFontSize) return 'scroll';
-  return fitsWhenReadable(width, cols) ? 'fit' : 'wrap';
+  const smallest = width < widerThanAPhone ? smallestReadableFontSize : smallestComfortableFontSize;
+  return exactFitFontSize(width, cols) >= smallest ? 'fit' : 'wrap';
 }
 
 export function screenModeHint(mode, width, cols) {
@@ -86,6 +89,53 @@ export function screenModeHint(mode, width, cols) {
     return 'Too wide to fit at a size that a person can read. Scroll sideways, or use Wrap.';
   }
   return '';
+}
+
+const ruleLine = /^[\s─━═╌┄┈╭╮╰╯┌┐└┘├┤┬┴┼_=-]{12,}$/;
+const boxEnd = /\s*[│┃|]?\s*$/;
+
+export function isRule(line) {
+  const text = line.map((part) => part.text).join('');
+  return Boolean(text.trim()) && ruleLine.test(text);
+}
+
+export function withoutBoxEnd(line) {
+  const kept = line.slice();
+  const startsInABox = /^\s*[│┃|]/.test(line.map((part) => part.text).join(''));
+  while (kept.length) {
+    const last = kept[kept.length - 1];
+    const text = startsInABox ? last.text.replace(boxEnd, '') : last.text.trimEnd();
+    if (text === last.text) break;
+    kept.pop();
+    if (text) {
+      kept.push({ ...last, text });
+      break;
+    }
+  }
+  return kept;
+}
+
+export function transcriptItems(lines) {
+  const items = [];
+  const seen = new Map();
+  for (const line of lines) {
+    const last = items[items.length - 1];
+    if (line.role === 'tool' && last && last.role === 'tool') {
+      last.steps.push(line.text);
+      continue;
+    }
+    const name = line.role + ':' + line.text.slice(0, 80);
+    seen.set(name, (seen.get(name) || 0) + 1);
+    const key = name + '#' + seen.get(name);
+    items.push(line.role === 'tool' ? { key, role: 'tool', steps: [line.text] } : { key, role: line.role, text: line.text });
+  }
+  return items;
+}
+
+const statusWords = { attention: 'needs you' };
+
+export function statusWord(status) {
+  return statusWords[status] || status;
 }
 
 export function metaLine(session) {

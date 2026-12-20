@@ -1,5 +1,5 @@
 import { html, render, Component } from './lib.js';
-import { parseRoute, formatRoute, isDetail } from './routes.js';
+import { parseRoute, formatRoute, isDetail, listAfter } from './routes.js';
 import { createStore, createBus } from './store.js';
 import { createApi, apiVersion, eventsUrl } from './api.js';
 import { createStream } from './stream.js';
@@ -9,12 +9,16 @@ import { ListView } from './tree.js';
 import { pageTitle, alertText } from './treelogic.js';
 import { SessionView } from './session.js';
 import { TeamView } from './team.js';
+import { followTheViewport } from './viewport.js';
 
 const reloadMark = 'hive-reloaded-for-api';
 const alertShownFor = 10000;
 
+const drafts = new Map();
 const store = createStore({
   route: parseRoute(location.hash),
+  list: listAfter(parseRoute(location.hash), 'tree'),
+  wide: false,
   connection: 'connecting',
   at: 0,
   counts: { attention: 0, working: 0, idle: 0 },
@@ -98,13 +102,14 @@ function AlertBar({ alert }) {
     onClick=${() => store.set({ alert: null })}>◆ ${alert.text}</a>`;
 }
 
-function BottomBar({ route, counts }) {
-  const link = (view, label, badge) => html`
-    <a href=${formatRoute({ view })} class=${route.view === view ? 'is-current' : ''}>
-      ${label}${badge ? html`<span class="badge">${badge}</span>` : null}
+function BottomBar({ list, counts }) {
+  const link = (view, mark, label, badge) => html`
+    <a href=${formatRoute({ view })} class=${list === view ? 'is-current' : ''} aria-current=${list === view ? 'page' : undefined}>
+      <span class="nav-mark" aria-hidden="true">${mark}</span>
+      <span>${label}</span>${badge ? html`<span class="badge">${badge}</span>` : null}
     </a>`;
-  return html`<nav class="bottom-bar">
-    ${link('tree', 'Tree')}${link('needs', 'Needs you', counts.attention)}${link('teams', 'Teams')}
+  return html`<nav class="bottom-bar" aria-label="Lists">
+    ${link('tree', '☰', 'Tree')}${link('needs', '◆', 'Needs you', counts.attention)}${link('teams', '⬡', 'Teams')}
   </nav>`;
 }
 
@@ -134,7 +139,7 @@ class App extends Component {
 
   render() {
     const state = store.get();
-    const context = { api, bus, store, createStream: pairedStream, online: state.connection === 'live' };
+    const context = { api, bus, store, drafts, createStream: pairedStream, online: state.connection === 'live' };
     if (this.state.failure) {
       return html`<div class="app"><p class="notice" role="alert">The page failed: ${this.state.failure}</p>
         <p class="empty"><button type="button" onClick=${() => location.reload()}>Load the page again</button></p></div>`;
@@ -144,11 +149,11 @@ class App extends Component {
         <${OfflineBar} connection=${state.connection} at=${state.at} />
         <${AlertBar} alert=${state.alert} />
       </div>
-      <main class=${'columns' + (isDetail(state.route) ? ' has-detail' : '')}>
+      <main class=${'columns' + (isDetail(state.route) ? ' has-detail' + (state.wide ? ' is-wide' : '') : '')}>
         <section class="column column-list"><${ListView} context=${context} state=${state} /></section>
+        <${BottomBar} list=${state.list} counts=${state.counts} />
         <section class="column column-detail"><${Detail} context=${context} state=${state} /></section>
       </main>
-      <${BottomBar} route=${state.route} counts=${state.counts} />
     </div>`;
   }
 }
@@ -157,21 +162,19 @@ store.subscribe((state) => {
   const title = pageTitle(state.counts.attention);
   if (document.title !== title) document.title = title;
 });
-function followTheKeyboard() {
-  const viewport = window.visualViewport;
-  if (!viewport) return;
-  const fit = () => document.documentElement.style.setProperty('--viewport-height', viewport.height + 'px');
-  viewport.addEventListener('resize', fit);
-  fit();
+
+function followTheAddress() {
+  const route = parseRoute(location.hash);
+  store.set({ route, list: listAfter(route, store.get().list) });
 }
 
-window.addEventListener('hashchange', () => store.set({ route: parseRoute(location.hash) }));
+window.addEventListener('hashchange', followTheAddress);
 document.addEventListener('visibilitychange', followVisibility);
 
 function startTheApp() {
   sessionStorage.removeItem('hive-continued-from-pair-page');
   render(html`<${App} />`, document.getElementById('app'));
-  followTheKeyboard();
+  followTheViewport();
   reloadIfTheContractChanged();
   followVisibility();
 }

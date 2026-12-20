@@ -2,6 +2,7 @@
   color-scheme: dark light;
   --bg: #111417;
   --surface: #1a1f24;
+  --raised: #262d34;
   --line: #2c343c;
   --text: #e6e9ec;
   --dim: #8b96a1;
@@ -20,6 +21,7 @@
   :root {
     --bg: #f6f7f8;
     --surface: #ffffff;
+    --raised: #e9edf0;
     --line: #d9dee3;
     --text: #1b2127;
     --dim: #5d6975;
@@ -41,9 +43,14 @@ html, body {
   color: var(--text);
   font: 16px/1.4 var(--sans);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button, input, textarea {
+body { overflow: hidden; overscroll-behavior: none; }
+
+button, a, label, select, summary { touch-action: manipulation; }
+
+button, input, textarea, select {
   font: inherit;
   color: inherit;
 }
@@ -57,8 +64,11 @@ button {
 }
 
 button:disabled { opacity: 0.45; }
+button:active:not(:disabled) { background: var(--raised); }
 
-input, textarea {
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+input, textarea, select {
   width: 100%;
   min-height: var(--touch);
   padding: 10px 12px;
@@ -68,3 +78,46 @@ input, textarea {
 }
 
 code { font-family: var(--mono); }
+
+input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+button.small, a.button.small {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+button.icon {
+  flex: none;
+  width: var(--touch);
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+}
+
+button.danger { color: var(--danger); border-color: var(--danger); }
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

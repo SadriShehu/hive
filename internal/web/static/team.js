@@ -3,17 +3,21 @@ import { formatRoute } from './routes.js';
 import { failureText } from './api.js';
 import { glyph, teamGlyph, teamStatus, teamProgress } from './treelogic.js';
 import {
-  parseSay, mergeMessages, lastId, visibleMessages, boardRows, boardCount, memberRows, addressOf, sayState, firstLine, readTarget, taskMeta,
+  addressed, reachableRoles, mergeMessages, lastId, visibleMessages, boardRows, boardCount, memberRows, addressOf, sayState, readTarget, taskMeta,
 } from './teamlogic.js';
+import { Markdown } from './markdown.js';
+import { FollowEnd, HeadStart, Menu, MessageBox, Tabs } from './parts.js';
 
 const feedSize = 100;
+const teamTabs = [{ name: 'channel', label: 'Channel' }, { name: 'board', label: 'Board' }];
 
 function clock(at) {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function Members({ rows }) {
+function Members({ rows, onGoal }) {
   return html`<ul class="members">
+    <li class="member"><button type="button" onClick=${onGoal}>Goal</button></li>
     ${rows.map((row) => html`<li class=${'member' + (row.left ? ' is-ended' : '')}>
       <a href=${row.sessionId ? formatRoute({ view: 'session', id: row.sessionId }) : undefined}>
         <span class=${'glyph is-' + row.status}>${glyph(row.status)}</span>
@@ -24,28 +28,28 @@ function Members({ rows }) {
   </ul>`;
 }
 
-function Goal({ team, rows, open, onToggle }) {
-  if (!open) {
-    return html`<button type="button" class="goal" onClick=${onToggle}>
-      <span class="goal-line">${firstLine(team.goal) || 'No goal.'}</span><span class="goal-more">goal</span>
-    </button>`;
-  }
+function GoalText({ team, rows, onClose }) {
   return html`<div class="goal-full">
-    <button type="button" class="small" onClick=${onToggle}>Close the goal</button>
+    <button type="button" class="small" onClick=${onClose}>Close the goal</button>
     <h3>Goal</h3>
-    <p class="pre">${team.goal}</p>
+    <p class="pre">${team.goal || 'No goal.'}</p>
     ${rows.filter((row) => row.prompt).map((row) => html`<h3>${row.role}</h3><p class="pre">${row.prompt}</p>`)}
   </div>`;
 }
 
 function Message({ message, waiting }) {
-  return html`<li class=${'post is-' + (message.from === 'hive' ? 'hive' : message.from === 'you' ? 'you' : 'member')}>
+  const side = message.from === 'hive' ? 'hive' : message.from === 'you' ? 'you' : 'member';
+  const waits = waiting && waiting.length ? html`<div class="post-waiting">waits for ${waiting.join(', ')}</div>` : null;
+  if (side === 'hive') {
+    return html`<li class="post is-hive"><span class="post-body">${message.body}</span> <span class="post-time">${clock(message.at)}</span>${waits}</li>`;
+  }
+  return html`<li class=${'post is-' + side}>
     <div class="post-head">
       <span class="post-from">${addressOf(message)}</span>
       <span class="post-time">${clock(message.at)}</span>
     </div>
-    <div class="post-body">${message.body}</div>
-    ${waiting && waiting.length ? html`<div class="post-waiting">waits for ${waiting.join(', ')}</div>` : null}
+    <div class="post-body"><${Markdown} text=${message.body} /></div>
+    ${waits}
   </li>`;
 }
 
@@ -106,25 +110,22 @@ export class TeamView extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      tab: 'channel', messages: null, waiting: {}, failure: '', text: '', busy: false, notice: '', error: '',
-      goalOpen: false, hideHive: false,
+      tab: 'channel', messages: null, waiting: {}, failure: '', text: props.context.drafts.get(props.state.route.id) || '', to: 'all',
+      busy: false, notice: '', error: '', goalOpen: false, hideHive: false,
     };
     this.markedUpTo = 0;
     this.wasOnline = false;
-    this.feedBox = null;
-    this.stickToEnd = true;
-    this.setFeedBox = (element) => { this.feedBox = element; };
-    this.noteScroll = () => {
-      const box = this.feedBox;
-      if (box) this.stickToEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    this.feed = null;
+    this.setFeed = (feed) => { this.feed = feed; };
+    this.setText = (text) => {
+      this.props.context.drafts.set(this.props.state.route.id, text);
+      this.setState({ text });
     };
-    this.setText = (event) => this.setState({ text: event.target.value });
+    this.setTo = (event) => this.setState({ to: event.target.value });
+    this.setTab = (tab) => this.setState({ tab });
     this.setHideHive = (event) => this.setState({ hideHive: event.target.checked });
     this.toggleGoal = () => this.setState({ goalOpen: !this.state.goalOpen });
-    this.submit = (event) => {
-      event.preventDefault();
-      this.say();
-    };
+    this.submit = () => this.say();
     this.onFeed = (feed) => {
       if (feed.team === this.props.state.route.id) this.add(feed.messages, {}, false);
     };
@@ -146,7 +147,6 @@ export class TeamView extends Component {
     const online = this.props.context.online;
     if (online && !this.wasOnline && this.state.messages) this.load(lastId(this.state.messages));
     this.wasOnline = online;
-    if (this.stickToEnd && this.feedBox) this.feedBox.scrollTop = this.feedBox.scrollHeight;
     this.markRead();
   }
 
@@ -189,13 +189,14 @@ export class TeamView extends Component {
 
   async say() {
     const team = this.team();
-    const said = parseSay(this.state.text, team.members.map((member) => member.role));
+    const said = addressed(this.state.text, team.members.map((member) => member.role), this.state.to);
     if (!said.text || !sayState(team, this.props.context.online, this.state.busy).enabled) return;
     this.setState({ busy: true, error: '', notice: '' });
     try {
       const answer = await this.props.context.api.say(team.id, said.to, said.text);
-      this.stickToEnd = true;
+      this.props.context.drafts.delete(team.id);
       this.setState({ busy: false, text: '', notice: answer.result || 'sent' });
+      if (this.feed) this.feed.toEnd();
       this.load(lastId(this.state.messages || []));
     } catch (failure) {
       this.setState({ busy: false, error: failureText(failure, 'say') });
@@ -206,55 +207,58 @@ export class TeamView extends Component {
     if (this.state.failure) return html`<p class="notice">${this.state.failure}</p>`;
     if (!this.state.messages) return html`<p class="empty">Loading the channel…</p>`;
     const messages = visibleMessages(this.state.messages, this.state.hideHive);
-    return html`<div class="feed" ref=${this.setFeedBox} onScroll=${this.noteScroll}>
-      <label class="feed-switch"><input type="checkbox" checked=${this.state.hideHive} onChange=${this.setHideHive} /> Hide posts of hive</label>
+    return html`<${FollowEnd} ref=${this.setFeed}>
       ${messages.length
         ? html`<ol class="posts">${messages.map((message) => html`<${Message} key=${message.id} message=${message}
             waiting=${this.state.waiting[message.id]} />`)}</ol>`
         : html`<p class="empty">No messages.</p>`}
-    </div>`;
+    <//>`;
   }
 
   renderCompose(team) {
     const state = sayState(team, this.props.context.online, this.state.busy);
+    const done = team.status === 'done';
+    const roles = reachableRoles(team);
     return html`<footer class="compose">
       ${this.state.error ? html`<p class="notice" role="alert">${this.state.error}</p>` : null}
       ${this.state.notice ? html`<p class="said" role="status">${this.state.notice}</p>` : null}
-      <form class="message" onSubmit=${this.submit}>
-        <textarea rows="2" placeholder="Message to the team" aria-label="Message to the team" disabled=${team.status === 'done'}
-          value=${this.state.text} onInput=${this.setText}></textarea>
-        <button type="submit" class="primary" disabled=${!state.enabled || !this.state.text.trim()}>Send</button>
-      </form>
-      <p class="hint">${state.hint}</p>
+      <${MessageBox} text=${this.state.text} label="Message to the team" disabled=${done}
+        canSend=${state.enabled && this.state.text.trim() !== ''} onText=${this.setText} onSend=${this.submit}>
+        <select class="to" aria-label="To" disabled=${done} value=${roles.includes(this.state.to) ? this.state.to : 'all'} onChange=${this.setTo}>
+          <option value="all">Everyone</option>
+          ${roles.map((role) => html`<option value=${role}>${role}</option>`)}
+        </select>
+      <//>
+      ${state.hint ? html`<p class="hint">${state.hint}</p>` : null}
     </footer>`;
   }
 
   render() {
+    const { context, state } = this.props;
     const team = this.team();
+    const start = html`<${HeadStart} context=${context} list=${formatRoute({ view: state.list || 'tree' })} />`;
     if (!team) {
       return html`<div class="detail">
-        <header class="detail-head"><a class="back" href="#/" aria-label="Back to the tree">‹</a></header>
+        <header class="detail-head">${start}</header>
         <p class="empty">hive has no team with this ID in the tree.</p>
       </div>`;
     }
-    const rows = memberRows(team, this.props.state.sessions);
-    const tab = this.state.tab;
-    const tabButton = (name, label) => html`<button type="button" role="tab" aria-selected=${tab === name}
-      class=${'tab' + (tab === name ? ' is-current' : '')} onClick=${() => this.setState({ tab: name })}>${label}</button>`;
+    const rows = memberRows(team, state.sessions);
+    const { tab, goalOpen, hideHive } = this.state;
     return html`<div class="detail">
-      <header class="team-head">
-        <div class="detail-head">
-          <a class="back" href="#/" aria-label="Back to the tree">‹</a>
-          <div class="detail-title">
-            <span class="row-title"><span class=${'glyph is-' + teamStatus(team, this.props.state.sessions)}>${teamGlyph}</span> ${team.name}</span>
-            <span class="row-meta">${teamProgress(team)}${team.paused ? ' · paused' : ''}${team.lead ? ' · led by ' + team.lead : ''}</span>
-          </div>
+      <header class="detail-head">
+        ${start}
+        <div class="detail-title">
+          <span class="row-title"><span class=${'glyph is-' + teamStatus(team, state.sessions)}>${teamGlyph}</span> ${team.name}</span>
+          <span class="row-meta">${teamProgress(team)}${team.paused ? ' · paused' : ''}${team.lead ? ' · led by ' + team.lead : ''}</span>
         </div>
-        <${Goal} team=${team} rows=${rows} open=${this.state.goalOpen} onToggle=${this.toggleGoal} />
-        ${this.state.goalOpen ? null : html`<${Members} rows=${rows} />`}
+        <${Tabs} tabs=${teamTabs} current=${tab} onTab=${this.setTab} />
+        <div class="detail-actions">
+          <${Menu} label="More" marked=${hideHive} items=${[{ label: 'Hide the posts of hive', checked: hideHive, run: this.setHideHive }]} />
+        </div>
       </header>
-      <nav class="tabs" role="tablist">${tabButton('channel', 'Channel')}${tabButton('board', 'Board')}</nav>
-      <div class="detail-body">${tab === 'channel' ? this.renderChannel() : html`<${Board} tasks=${team.tasks} teamId=${team.id} api=${this.props.context.api} />`}</div>
+      ${goalOpen ? html`<${GoalText} team=${team} rows=${rows} onClose=${this.toggleGoal} />` : html`<${Members} rows=${rows} onGoal=${this.toggleGoal} />`}
+      <div class="detail-body">${tab === 'channel' ? this.renderChannel() : html`<${Board} tasks=${team.tasks} teamId=${team.id} api=${context.api} />`}</div>
       ${tab === 'channel' ? this.renderCompose(team) : null}
     </div>`;
   }

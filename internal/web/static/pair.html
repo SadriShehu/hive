@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#111417" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f7f8" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="hive">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <title>hive · pair this device</title>
 <link rel="stylesheet" href="/static/pair.css">
 <script type="module" src="/static/pair.js"></script>
@@ -11,7 +19,7 @@
 <body>
 <main class="pair">
 <h1>Pair this device</h1>
-<p>Run <code>hive serve pair</code> on the Mac. Open the link, or type the code here.</p>
+<p>Run <code>hive serve pair</code> on the machine that runs hive. Open the link, or type the code here.</p>
 <form id="pair-form">
 <label for="pair-code">Code</label>
 <input id="pair-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required>

@@ -1,5 +1,5 @@
 import { test, equal } from './harness.js';
-import { parseRoute, formatRoute, isDetail } from '../routes.js';
+import { parseRoute, formatRoute, isDetail, listAfter } from '../routes.js';
 
 test('routes: an empty hash is the tree', () => {
   equal(parseRoute(''), { view: 'tree', id: '' });
@@ -38,4 +38,9 @@ test('routes: format and parse agree', () => {
 
 test('routes: only session and team are detail views', () => {
   equal([isDetail({ view: 'session' }), isDetail({ view: 'team' }), isDetail({ view: 'tree' })], [true, true, false]);
+});
+
+test('routes: an open session or team keeps the list it was opened from', () => {
+  equal(listAfter({ view: 'session', id: 'a' }, 'teams'), 'teams');
+  equal(listAfter({ view: 'needs', id: '' }, 'teams'), 'needs');
 });

@@ -39,7 +39,7 @@ function fakeApi(answers = {}) {
   return api;
 }
 
-function mount(view, { sessions = [], teams = [], route, api = fakeApi(), online = true, phone = false }) {
+function mount(view, { sessions = [], teams = [], route, list, api = fakeApi(), online = true, phone = false, drafts = new Map() }) {
   const box = document.createElement('div');
   box.className = phone ? 'test-mount test-phone' : 'test-mount';
   document.body.append(box);
@@ -48,13 +48,14 @@ function mount(view, { sessions = [], teams = [], route, api = fakeApi(), online
     api,
     bus: createBus(),
     online,
+    drafts,
     createStream: (options) => {
       const stream = { options, started: 0, stopped: 0, start() { this.started += 1; }, stop() { this.stopped += 1; } };
       streams.push(stream);
       return stream;
     },
   };
-  const state = { route, sessions, teams, counts: { attention: 0, working: 0, idle: 0 }, connection: online ? 'live' : 'down' };
+  const state = { route, list, sessions, teams, counts: { attention: 0, working: 0, idle: 0 }, connection: online ? 'live' : 'down' };
   render(html`<${view} context=${context} state=${state} />`, box);
   const button = (label) => [...box.querySelectorAll('button')].find((item) => item.textContent.trim() === label);
   const click = async (label) => {
@@ -384,5 +385,141 @@ test('page: a team message with no answer stays in the box, and neither it nor t
   equal(page.box.querySelector('textarea').value, '@server look');
   truthy(page.box.textContent.includes('The message can have arrived. Look at the channel'), 'no warning');
   equal([api.changes(), api.reads()], [['POST /api/team/say'], ['POST /api/team/read']]);
+  page.close();
+});
+
+const question = 'Do you want to proceed?\n❯ 1. Yes\n  2. Yes, and ask no more\n  3. No (esc)';
+
+test('page: the answers on the screen are buttons, and one tap sends the key with the hash of that screen', async () => {
+  const page = await openSession({ phone: true });
+  const choices = () => [...page.box.querySelectorAll('.choice')];
+  page.streams[0].options.handlers.pane(pane('h1', question));
+  await settle();
+  equal(choices().map((item) => item.querySelector('.choice-label').textContent), ['Yes', 'Yes, and ask no more', 'No (esc)']);
+  equal(choices().every((item) => item.getBoundingClientRect().height >= 44), true);
+  choices()[1].click();
+  await settle();
+  equal(page.api.named('keys'), [['claude:a/1', ['2'], 'h1', false]]);
+  page.close();
+});
+
+test('page: an answer to a screen that changed is not sent again until the user says so', async () => {
+  const api = fakeApi({ keys: () => { throw new ApiError(409, 'screen_changed', 'the screen changed', { pane: pane('h2', question.replace('proceed', 'delete it all')) }); } });
+  const page = await openSession({ api });
+  page.streams[0].options.handlers.pane(pane('h1', question));
+  await settle();
+  page.box.querySelector('.choice').click();
+  await settle();
+  equal([api.named('keys').length, page.box.querySelectorAll('.choice').length], [1, 0]);
+  truthy(page.button('Send 1 anyway'), 'no question before the key goes out');
+  page.close();
+});
+
+test('page: no answer buttons for a session that does not wait', async () => {
+  const page = await openSession({ session: { status: 'working' } });
+  await page.click('Screen');
+  page.streams[0].options.handlers.pane(pane('h1', question));
+  await settle();
+  equal(page.box.querySelectorAll('.choice').length, 0);
+  page.close();
+});
+
+test('page: the transcript opens at its end, shows Markdown, and folds tool calls', async () => {
+  const lines = Array.from({ length: 40 }, (unused, n) => ({ role: 'assistant', text: 'reply **' + n + '**' }));
+  lines.push({ role: 'tool', text: 'Read: a' }, { role: 'tool', text: 'Bash: b' });
+  const page = await openSession({ phone: true, api: fakeApi({ tail: { lines } }), session: { status: 'idle' } });
+  const box = page.box.querySelector('.follow-box');
+  equal(box.scrollHeight > box.clientHeight, true);
+  equal(Math.abs(box.scrollTop + box.clientHeight - box.scrollHeight) < 2, true);
+  equal(page.box.querySelectorAll('.transcript strong').length, 40);
+  equal(page.box.querySelector('.steps summary').textContent, '2 stepsBash: b');
+  box.scrollTop = 0;
+  await settle();
+  await settle();
+  equal(page.box.querySelectorAll('.to-end').length, 1);
+  page.box.querySelector('.to-end').click();
+  await settle();
+  equal(Math.abs(box.scrollTop + box.clientHeight - box.scrollHeight) < 2, true);
+  page.close();
+});
+
+test('page: a session that waits says so on the transcript, and one tap opens the screen', async () => {
+  const page = await openSession({ api: fakeApi({ tail: { lines: [] } }) });
+  await page.click('Transcript');
+  page.box.querySelector('.ask').click();
+  await settle();
+  equal(page.box.querySelector('.tab.is-current').textContent, 'Screen');
+  page.close();
+});
+
+test('page: a text that was not sent is there again when the user comes back', async () => {
+  const drafts = new Map();
+  const first = await openSession({ drafts });
+  await first.type('half a thought');
+  first.close();
+  const second = await openSession({ drafts });
+  equal(second.box.querySelector('textarea').value, 'half a thought');
+  await second.click('Send');
+  second.close();
+  equal(drafts.size, 0);
+});
+
+test('page: the message box grows with its text, and Ctrl+Enter sends', async () => {
+  const page = await openSession({ phone: true });
+  const field = page.box.querySelector('textarea');
+  const low = field.offsetHeight;
+  await page.type('one\ntwo\nthree');
+  equal([low, field.offsetHeight > low], [44, true]);
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await settle();
+  equal(page.api.named('send'), []);
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+  await settle();
+  equal(page.api.named('send'), [['claude:a/1', 'one\ntwo\nthree']]);
+  equal(field.offsetHeight, 44);
+  page.close();
+});
+
+test('page: the member picked beside the box gets the team message', async () => {
+  const page = await openTeam();
+  const to = page.box.querySelector('select');
+  equal([...to.options].map((item) => item.value), ['all', 'server', 'lead']);
+  to.value = 'lead';
+  to.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+  await page.type('look at the board');
+  await page.click('Send');
+  equal(page.api.named('say'), [['t_1', 'lead', 'look at the board']]);
+  page.close();
+});
+
+test('page: the list stays on Teams while a team is open, and Back goes there', async () => {
+  const route = { view: 'team', id: 't_1' };
+  const list = mount(ListView, { sessions: [liveSession()], teams: [someTeam()], route, list: 'teams' });
+  await settle();
+  equal([...list.box.querySelectorAll('.row-title')].map((item) => item.textContent), ['web']);
+  list.close();
+  const team = await openTeam({ list: 'teams' });
+  equal(team.box.querySelector('.back').getAttribute('href'), '#/teams');
+  team.close();
+});
+
+test('page: the menu opens, and closes on a choice, on Escape and on a tap beside it', async () => {
+  const page = await openSession();
+  const more = page.box.querySelector('[aria-label="More"]');
+  const open = () => page.box.querySelectorAll('.menu-list').length;
+  const closers = [
+    () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+    () => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })),
+    () => page.button('Copy ID').click(),
+  ];
+  for (const close of closers) {
+    more.click();
+    await settle();
+    equal(open(), 1);
+    close();
+    await settle();
+    equal(open(), 0);
+  }
   page.close();
 });

@@ -4,6 +4,7 @@ import {
   needsYou, mergeHistory, buildTree, filterTree, flatten, toggled, sessionTitle, teamStatus, teamNodes,
   teamProgress, age, glyph, teamGlyph,
 } from './treelogic.js';
+import { Menu } from './parts.js';
 
 const historyReloadEvery = 60000;
 
@@ -27,10 +28,10 @@ function Indent({ depth }) {
 }
 
 function Fold({ row, onToggle }) {
-  if (!row.hasChildren) return html`<span class="fold"></span>`;
+  if (!row || !row.hasChildren) return null;
   const label = row.collapsed ? 'Expand' : 'Collapse';
-  return html`<button class="fold" type="button" aria-label=${label} onClick=${() => onToggle(row.node)}>
-    ${row.collapsed ? '▸' : '▾'}
+  return html`<button class="fold" type="button" aria-label=${label} aria-expanded=${!row.collapsed} onClick=${() => onToggle(row.node)}>
+    ${row.collapsed ? html`<span class="fold-count">${row.node.children.length}</span> ▸` : '▾'}
   </button>`;
 }
 
@@ -38,7 +39,7 @@ function SessionRow({ row, session, team, current, now, onToggle }) {
   const meta = [session.tool, folderOf(session), age(session.status_at, now)].filter(Boolean).join(' · ');
   const matchTag = row && (row.node.match === 'folder' || row.node.match === 'id') ? row.node.match : '';
   return html`<li class=${'row' + (current ? ' is-current' : '') + (session.live ? '' : ' is-ended')}>
-    ${row ? html`<${Indent} depth=${row.depth} /><${Fold} row=${row} onToggle=${onToggle} />` : null}
+    ${row ? html`<${Indent} depth=${row.depth} />` : null}
     <a class="row-link" href=${formatRoute({ view: 'session', id: session.id })}>
       <${Glyph} status=${session.status} />
       <span class="row-text">
@@ -49,12 +50,13 @@ function SessionRow({ row, session, team, current, now, onToggle }) {
         </span>
       </span>
     </a>
+    <${Fold} row=${row} onToggle=${onToggle} />
   </li>`;
 }
 
 function TeamRow({ row, team, sessions, current, onToggle }) {
   return html`<li class=${'row row-team' + (current ? ' is-current' : '') + (team.status === 'done' ? ' is-ended' : '')}>
-    ${row ? html`<${Indent} depth=${row.depth} /><${Fold} row=${row} onToggle=${onToggle} />` : null}
+    ${row ? html`<${Indent} depth=${row.depth} />` : null}
     <a class="row-link" href=${formatRoute({ view: 'team', id: team.id })}>
       <${Glyph} status=${teamStatus(team, sessions)} team=${true} />
       <span class="row-text">
@@ -63,6 +65,7 @@ function TeamRow({ row, team, sessions, current, onToggle }) {
       </span>
       ${team.unread ? html`<span class="badge">${team.unread}</span>` : null}
     </a>
+    <${Fold} row=${row} onToggle=${onToggle} />
   </li>`;
 }
 
@@ -71,7 +74,7 @@ function Counts({ counts, connection }) {
     <span class="glyph is-attention">◆ ${counts.attention}</span>
     <span class="glyph is-working">● ${counts.working}</span>
     <span class="glyph is-idle">◉ ${counts.idle}</span>
-    <span class=${'connection is-' + connection} title=${connection}></span>
+    <span class=${'connection is-' + connection} role="img" aria-label=${'Connection: ' + connection}></span>
   </div>`;
 }
 
@@ -144,12 +147,13 @@ export class ListView extends Component {
 
   renderBody(sessions) {
     const { route, teams } = this.props.state;
+    const list = this.props.state.list || route.view;
     const roots = buildTree(sessions, teams, { hideSubagents: this.state.hideSubagents });
-    if (route.view === 'needs') {
+    if (list === 'needs') {
       const waiting = html`<${NeedsYou} sessions=${sessions} teams=${teams} route=${route} now=${Date.now()} />`;
       return needsYou(sessions).length ? waiting : html`<p class="empty">No agent needs you.</p>`;
     }
-    if (route.view === 'teams') {
+    if (list === 'teams') {
       return this.renderRows(teamNodes(roots), sessions, 'No teams.');
     }
     return html`
@@ -163,12 +167,12 @@ export class ListView extends Component {
     return html`<div class="list">
       <header class="list-head">
         <${Counts} counts=${counts} connection=${connection} />
-        <input class="filter" type="search" placeholder="Filter by title, folder or ID" aria-label="Filter"
+        <input class="filter" type="search" placeholder="Title, folder or ID" aria-label="Filter by title, folder or ID"
           autocomplete="off" autocapitalize="off" spellcheck=${false} value=${this.state.query} onInput=${this.setQuery} />
-        <div class="switches">
-          <label><input type="checkbox" checked=${this.state.all} onChange=${this.setAll} /> All history</label>
-          <label><input type="checkbox" checked=${this.state.hideSubagents} onChange=${this.setSubagents} /> Hide subagents</label>
-        </div>
+        <${Menu} label="What the list shows" marked=${this.state.all || this.state.hideSubagents} items=${[
+          { label: 'All history', checked: this.state.all, run: this.setAll },
+          { label: 'Hide subagents', checked: this.state.hideSubagents, run: this.setSubagents },
+        ]} />
       </header>
       ${this.state.notice ? html`<p class="notice">${this.state.notice}</p>` : null}
       ${this.renderBody(this.sessions())}

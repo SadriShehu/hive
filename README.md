@@ -248,11 +248,17 @@ again. If a phone is lost, run `hive serve revoke` and remove it from the tailne
 
 **What you can do.** Read everything; send a message (an ended session reopens with it);
 press `Enter`, `Esc`, the arrows, `Tab`, digits, `y`, `n` or `Ctrl+C` in an agent's pane;
-stop and reopen; write to a team. A key goes out only if the screen is still the one you
+stop and reopen; write to a team or to one member. When an agent waits on a numbered
+question, its answers are buttons with their words, above the keys. A key goes out only if the screen is still the one you
 saw: when it changed, the page shows the new screen and asks again, with "send anyway" to
 press it all the same. `Esc` and `Ctrl+C` always go out, since they interrupt an agent
 whose screen changes every second. Starting agents,
 editing the board and the trash still need the terminal, and deleting for good always will.
+
+**Phone, tablet, desktop.** A phone shows the list or one agent at a time, upright or on its
+side. A tablet shows both, and `⇤` gives an agent's screen the whole width. With a keyboard,
+`Ctrl+Enter` or `Cmd+Enter` sends. To open hive like an app, use Share → Add to Home Screen
+in Safari, or Install in Chrome.
 
 **Alerts.** The open page shows who needs you. For an alert while it is closed, `[alerts]
 command` (above) can call a push service such as ntfy with a link to
@@ -268,6 +274,8 @@ without the phone):
   user, or leave `--login` off and on to see the difference;
 - which `Host` Tailscale Serve hands to hive: if the page says the address isn't one hive
   answers to, pass that name with `--host`;
+- the message box stays above the keyboard, and nothing sits under the notch, upright and
+  on its side (tested in Chrome with the sizes of an iPhone and an iPad, not on one);
 - the Home Screen app stays paired after it is added, and still is after a week without use;
 - a link opened from another app lands in the app, not on the pair page.
 

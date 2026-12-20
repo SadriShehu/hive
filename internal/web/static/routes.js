@@ -27,6 +27,10 @@ export function formatRoute(route) {
   return '#/';
 }
 
+export function listAfter(route, list) {
+  return isDetail(route) ? list : route.view;
+}
+
 export function isDetail(route) {
   return route.view === 'session' || route.view === 'team';
 }
