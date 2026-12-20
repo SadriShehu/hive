@@ -170,6 +170,12 @@ type Line struct {
 	Text string
 }
 
+// Presenter is implemented by adapters whose tool can be installed here
+// without its CLI program on PATH, such as Antigravity's app or IDE.
+type Presenter interface {
+	Present() bool
+}
+
 // Prewarmer is implemented by tools that start sessions ahead of use, like
 // Claude Code's daemon, which keeps spares ready for `claude --bg`. hive hides
 // such a session until it gets its first message.

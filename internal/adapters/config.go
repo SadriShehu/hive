@@ -284,6 +284,13 @@ func (o overridden) CheckResume(s store.Session) error {
 	return nil
 }
 
+func (o overridden) Present() bool {
+	if p, ok := o.Adapter.(agent.Presenter); ok {
+		return p.Present()
+	}
+	return false
+}
+
 func (o overridden) Prewarmed(chain []proc.Proc) bool {
 	if w, ok := o.Adapter.(agent.Prewarmer); ok {
 		return w.Prewarmed(chain)

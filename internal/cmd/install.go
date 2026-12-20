@@ -22,14 +22,15 @@ func newInstallCmd() *cobra.Command {
 	var bin, key, nextKey string
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use:   "install [claude|opencode|copilot|codex|tmux ...]",
+		Use:   "install [claude|opencode|copilot|codex|antigravity|tmux ...]",
 		Short: "Connect agents and tmux to hive; safe to rerun",
 		Long: "Connect agents to hive, and bind the tree to a tmux key. With no arguments:\n" +
 			"every agent found on PATH, and tmux when it is installed.\n\n" +
 			"Claude Code gets hooks in its settings.json (backed up to settings.json.bak-hive);\n" +
-			"opencode gets a plugin file; Copilot CLI and Codex get a backed-up user-level hook file;\n" +
-			"tmux gets prefix+a (see --key) opening the tree in a popup, and prefix+A (see --next-key)\n" +
-			"jumping to the agent that needs you. `hive uninstall` removes exactly these.",
+			"opencode gets a plugin file; Copilot CLI, Codex and Antigravity get a backed-up\n" +
+			"user-level hook file; tmux gets prefix+a (see --key) opening the tree in a popup, and\n" +
+			"prefix+A (see --next-key) jumping to the agent that needs you. `hive uninstall`\n" +
+			"removes exactly these.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			hiveBin, err := resolveBin(bin)
 			if err != nil {
@@ -186,7 +187,7 @@ func inStatusLine() bool {
 func newUninstallCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use:   "uninstall [claude|opencode|copilot|codex|tmux ...]",
+		Use:   "uninstall [claude|opencode|copilot|codex|antigravity|tmux ...]",
 		Short: "Remove exactly what install added",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			agents, withTmux, err := pickTargets(args, false)
@@ -226,7 +227,7 @@ func report(name, msg string, err error) {
 func pickTargets(args []string, install bool) (agents []agent.Adapter, withTmux bool, err error) {
 	if len(args) == 0 {
 		for _, a := range adapters.All() {
-			if _, err := exec.LookPath(a.Spec().New[0]); err == nil || !install {
+			if adapters.Available(a) || !install {
 				agents = append(agents, a)
 			}
 		}
@@ -239,7 +240,7 @@ func pickTargets(args []string, install bool) (agents []agent.Adapter, withTmux 
 		}
 		a, ok := adapters.Get(n)
 		if !ok {
-			return nil, false, fmt.Errorf("unknown target %q (agents: claude, opencode, copilot, codex; or tmux)", n)
+			return nil, false, fmt.Errorf("unknown target %q (agents: claude, opencode, copilot, codex, antigravity; or tmux)", n)
 		}
 		agents = append(agents, a)
 	}

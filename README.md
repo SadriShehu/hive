@@ -1,6 +1,6 @@
 # hive
 
-Track every coding-agent session (Claude Code, opencode, GitHub Copilot CLI, and Codex) as one tree:
+Track every coding-agent session (Claude Code, opencode, GitHub Copilot CLI, Codex, and Google Antigravity) as one tree:
 who spawned whom, what each agent is doing right now, and a key press to jump into
 or command any of them. Each agent runs its own real TUI in a tmux window; hive never
 wraps or reimplements an agent.
@@ -35,7 +35,7 @@ hive needs tmux, on macOS or Linux.
 
 ```sh
 brew install SadriShehu/tap/hive    # or: go install github.com/sadrishehu/hive@latest
-hive install                        # hooks for every agent on your PATH, and the tmux keys
+hive install                        # hooks for every agent it finds, and the tmux keys
 hive                                # the tree
 ```
 
@@ -73,9 +73,13 @@ which build you run.
 `hive install` adds hooks to `~/.claude/settings.json` (backed up to
 `settings.json.bak-hive`), writes `~/.config/opencode/plugin/hive.js`, adds
 `~/.copilot/hooks/hive.json` for Copilot CLI (or `$COPILOT_HOME/hooks/hive.json`,
-backed up to `hive.json.bak-hive` when an existing file is changed), and adds hooks
+backed up to `hive.json.bak-hive` when an existing file is changed), adds hooks
 to `~/.codex/hooks.json` for Codex (or `$CODEX_HOME/hooks.json`, backed up to
-`hooks.json.bak-hive`). Codex asks you to trust the new hooks when it next starts.
+`hooks.json.bak-hive`), and adds a `hive` hook to `~/.gemini/config/hooks.json`
+for Google Antigravity (or `$ANTIGRAVITY_GEMINI_DIR/config/hooks.json`, backed up
+to `hooks.json.bak-hive`). Antigravity's hooks cover its CLI (`agy`), app and IDE;
+`hive install antigravity` installs them when `agy` isn't on PATH but the app or
+IDE is. Codex asks you to trust the new hooks when it next starts.
 It is safe to rerun, and `hive install --dry-run` shows a unified diff of every file it
 would change without changing anything; `hive uninstall --dry-run` does the same for
 removal. `hive uninstall` removes exactly what it added. Hooks load when
@@ -139,14 +143,14 @@ folder and `↵` starts. The model is the tool's own default unless you pick one
 the models it runs, or `auto`, which picks one for the prompt; tool `auto` picks the
 tool too, or only the model inside one tool, as the form's mode says. Claude and
 Copilot CLI are given their session IDs up front, so they are in the tree at once;
-opencode shows as a new session until its first message, and Codex reports in as soon
-as its TUI starts a thread.
+opencode shows as a new session until its first message, Codex reports in as soon
+as its TUI starts a thread, and Antigravity reports in when its conversation starts.
 
 ## When an agent needs you
 
 An agent needs you when it stops for a permission prompt or asks you a question (Claude
-Code, opencode and Codex say so; Copilot CLI has no hook for it). hive lets you know
-without the tree open:
+Code, opencode and Codex say so; Antigravity says so when its `ask_question` tool runs;
+Copilot CLI has no hook for it). hive lets you know without the tree open:
 
 - **A message in tmux**, on every client not already looking at that agent:
   `hive: claude ‹Admin phase 2› needs you · prefix A jumps there`.
@@ -447,6 +451,7 @@ its agent reports in again.
 | opencode | the session and its messages, through `opencode session delete` |
 | Copilot CLI | its `session-state` folder, as Copilot's own delete does, and its rows in `session-store.db` (turns, files, search index, usage), which Copilot's delete leaves |
 | Codex | the rollout and the thread's row in the state database, through `codex delete` |
+| Antigravity | its `brain/<id>` folder, conversation database or `.pb`, annotation, pre-compact backups, and its rows in `conversation_summaries.db` (the search index included) |
 | a tool from config | only hive's record |
 
 ## What a session used
@@ -480,6 +485,8 @@ Where the numbers come from, per tool:
   prices to `config.toml` to see one.
 - **Copilot CLI** records output tokens per message and the full totals, with premium
   requests, when a session ends; until then its numbers are marked partial.
+- **Antigravity** keeps its readable transcript without token counts, so hive shows no
+  usage for it; its conversation database is protobuf and not read for usage.
 
 ```toml
 # ~/.config/hive/config.toml
@@ -823,8 +830,9 @@ debugging = 9          # reasoning, coding, debugging, tool_use, speed: 1 to 10
 ```
 
 **What a tool can run.** hive asks each tool: opencode lists its models
-(`opencode models`); Claude Code, Copilot CLI and Codex have the lists hive ships
-with, plus every model their past sessions used, as the tool itself reported it. A
+(`opencode models`), Antigravity lists its own (`agy models`), and Claude Code,
+Copilot CLI and Codex have the lists hive ships with, plus every model their past
+sessions used, as the tool itself reported it. A
 tool from config lists its models with `models = [...]` in its `[[agent]]` table,
 which also replaces a built-in tool's list. Only a tool whose start command has a
 `{model}` placeholder can be given a model; the built-in ones have it, and a `new`
@@ -839,7 +847,8 @@ the adapters. When a session first reports in, its parent is the first of:
 2. the launch record hive made for the session's tmux pane;
 3. the nearest ancestor process that is a live session;
 4. `HIVE_PARENT`, exported by integrations that can pass it to their shell commands;
-5. an adapter's own variable, such as `CLAUDE_CODE_SESSION_ID`.
+5. an adapter's own variable, such as `CLAUDE_CODE_SESSION_ID` or
+   `ANTIGRAVITY_CONVERSATION_ID`.
 
 Copilot CLI does not expose a session-ID environment file or child-shell export
 hook, so its children use process ancestry when the parent is still running.
@@ -857,10 +866,13 @@ that spawned them.
 
 `hive sync` (run by `hive ls`) imports each tool's own history: Claude transcripts
 (`~/.claude/projects`), opencode's database, Copilot CLI's session store
-(`~/.copilot/session-store.db`, opened read-only) plus session-state event logs, and
+(`~/.copilot/session-store.db`, opened read-only) plus session-state event logs,
 Codex's rollouts (`~/.codex/sessions`) plus its state database (`~/.codex/state_*.sqlite`,
-opened read-only) for thread names and spawned-agent links. Only what changed since
-the last sync is read, so it takes milliseconds after the first run.
+opened read-only) for thread names and spawned-agent links, and Antigravity's
+conversation transcripts under `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/brain`
+plus its `conversation_summaries.db` (opened read-only) for titles, folders and
+subagents. Only what changed since the last sync is read, so it takes milliseconds
+after the first run.
 
 Past spawns are found in the shell commands every session ran, in any direction:
 `opencode run --title X` inside Claude, `claude -p` inside opencode, `codex exec`
