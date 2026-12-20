@@ -990,7 +990,7 @@ Settled on 16 December 2026, before the build.
 | --- | --- | --- | --- |
 | 1 | A process that stays running | An opt-in server; it can run in the background | hive had no daemon. Tracking, alerts, the TUI and the CLI still have none: `hive serve` holds no state another command needs, and when it stops only the browser loses access |
 | 2 | Reaching the machine | Tailscale Serve | The server listens on `127.0.0.1` only; Tailscale gives the tailnet an HTTPS name for it. No public tunnel, ever |
-| 3 | Devices | An iPhone, with Safari | iOS sets the rules for the Home Screen app and, later, web push |
+| 3 | Devices | An iPhone, with Safari; a tablet and a desktop browser get the same page | iOS sets the rules for the Home Screen app and, later, web push. See [Phone, tablet, desktop](#phone-tablet-desktop) |
 | 4 | What a browser can do | Everything hive does today, built in phases; deleting for good stays on the desktop | Version 1: read, send, keys, stop, reopen, team say. Starting an agent, board edits and the trash come later. A call the browser doesn't use isn't served |
 | 5 | Starting a team | Yes, from templates, in a later phase | |
 | 6 | The agent's pane | A snapshot of the screen, the transcript, and a key bar | No terminal emulator and no WebSocket in version 1; a live terminal waits for a trial of tmux control mode |
@@ -1054,6 +1054,42 @@ flowchart LR
 - **No schema change.** Paired devices live in `web.json`, and the running server's
   address, pid and admin key in `serve.json`, both mode 0600 in the data folder.
 
+### Phone, tablet, desktop
+
+One page that widens, not one page for each device. The window decides, never the name of
+the browser.
+
+| Window | Layout |
+| --- | --- |
+| Narrower than 700 px, or lower than 500 px | One column: the list with its bar below, or the open session or team alone, with Back. The height rule keeps a phone on its side out of the two columns, which left a team's channel 27 px there |
+| 700 px wide and 500 px high, or more | Two columns: the list (290 to 400 px) with the bar below it, and the detail at full height. `⇤` hides the list, so an agent's screen gets the whole width |
+
+- **The detail's head is one row** from 560 px of its own width (a container query, so a
+  tablet's column counts, not its window); below that the tabs take a second row. What is
+  rarely used sits behind `⋯`.
+- **Answers are buttons.** When a session waits and its screen ends in a numbered list from
+  1 with a marked line (`❯ 1. Yes`), each answer is a button with its words
+  (`promptlogic.js`). It sends the digit as the key bar does, with the hash of the screen,
+  so an answer to a prompt that changed is refused and asked again. A numbered list with
+  no marked line is text, not a question, and any other prompt still has the key bar.
+- **The transcript reads as a chat.** Markdown becomes elements, never markup from text:
+  the parser gives blocks and Preact makes text nodes. Only `http` and `https` links
+  open, and a link whose words differ from its address shows the host. Tool calls in a row
+  fold into one line. It opens at the end and stays there until you scroll up.
+- **The agent's screen** opens in Scroll when it fits at 12 px, in Fit down to 7 px on a
+  phone and 10 px on anything wider, else in Wrap. Wrap cuts lines drawn across the pane
+  and the right side of boxes, which would fill rows of their own. It is measured again
+  when the window turns or the list hides.
+- **The keyboard.** iOS lays its keyboard over the page and moves the page under it, so the
+  app is fixed to the visual viewport (`viewport.js`); while it is open, a phone hides the
+  tabs, the keys and the answers. A pinch to zoom changes that viewport too and is left
+  alone.
+- **Nothing typed is lost** by going back to the list: the text of each session and team
+  stays in memory, until it is sent or the page is loaded again. It isn't stored: the
+  device keeps only its secret.
+- **The Home Screen app** has a manifest and icons, served with no cookie, since a browser
+  asks for them without one.
+
 ### Who gets in
 
 Reaching the server is a shell on the machine: it types into agents that run with your
@@ -1114,7 +1150,7 @@ changes something is logged to `hive.log` with the device; a message's text is n
 ### Not yet
 
 Starting an agent or a team, board edits, pause and stop of a team, usage, changes, the
-trash, web push, the Home Screen manifest and a live terminal. Deleting for good, `hive
+trash, web push and a live terminal. Deleting for good, `hive
 install` and the config stay off the web for good.
 
 ## Edge cases and safety
@@ -1239,7 +1275,7 @@ internal/
   that check caught.
 - The web app's own logic (routes, reconnect delays, the ANSI parser, the tree, session and
   team rules) is tested in the browser, with no Node: `internal/web/static/tests.html`
-  runs 101 tests and shows `PASS` or the failures. Serve it from a plain file server
+  runs 131 tests and shows `PASS` or the failures. Serve it from a plain file server
   rooted at `internal/web` (`python3 -m http.server 8791 --bind 127.0.0.1`, then
   `/static/tests.html`), not through `hive serve`: a typed address sends
   `Sec-Fetch-Site: none`, which `hive serve` refuses for `/static/`.

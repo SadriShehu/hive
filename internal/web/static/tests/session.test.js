@@ -1,7 +1,7 @@
 import { test, equal } from './harness.js';
 import {
   keyBar, labelOf, tabsOf, defaultTab, composeState, keysState, canSubmit, fitFontSize, metaLine,
-  screenModes, defaultScreenMode, screenModeHint, fitsWhenReadable, smallestReadableFontSize,
+  screenModes, defaultScreenMode, screenModeHint, fitsWhenReadable, smallestReadableFontSize, isRule, withoutBoxEnd, transcriptItems, statusWord,
 } from '../sessionlogic.js';
 
 const allowedByTheServer = ['Enter', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Tab', 'BTab', 'Space', 'BSpace', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'y', 'n', 'C-c'];
@@ -83,6 +83,7 @@ test('session: the first mode follows the width of the pane and of the screen', 
   equal(defaultScreenMode(374, 100), 'wrap');
   equal(defaultScreenMode(374, 349), 'wrap');
   equal(defaultScreenMode(1000, 120), 'scroll');
+  equal([defaultScreenMode(760, 120), defaultScreenMode(760, 158)], ['fit', 'wrap']);
   equal(defaultScreenMode(0, 349), 'scroll');
 });
 
@@ -91,4 +92,34 @@ test('session: Fit never goes below the smallest size that a person can read, an
   equal(fitsWhenReadable(374, 80), true);
   equal(screenModeHint('fit', 374, 349).startsWith('Too wide'), true);
   equal([screenModeHint('fit', 374, 80), screenModeHint('wrap', 374, 349), screenModeHint('scroll', 374, 349)], ['', '', '']);
+});
+
+const line = (...texts) => texts.map((text) => ({ text, className: '', color: '', background: '' }));
+const textOf = (parts) => parts.map((part) => part.text).join('');
+
+test('session: in Wrap, a line drawn across the pane is a rule, and text is not', () => {
+  equal([isRule(line('─'.repeat(158))), isRule(line('╭', '─'.repeat(40), '╮')), isRule(line('----------------'))], [true, true, true]);
+  equal([isRule(line('── Bash command ──────')), isRule(line('   ')), isRule(line('---')), isRule([])], [false, false, false, false]);
+});
+
+test('session: in Wrap, the right side of a box and the spaces before it go away', () => {
+  equal(textOf(withoutBoxEnd(line('│ run the tests', ' '.repeat(80), '│'))), '│ run the tests');
+  equal(textOf(withoutBoxEnd(line('a | b |'))), 'a | b |');
+  equal(textOf(withoutBoxEnd(line('plain   '))), 'plain');
+  equal(withoutBoxEnd(line('    ')), []);
+});
+
+test('session: tool calls in a row become one item, and each item keeps its key when older lines leave', () => {
+  const lines = [
+    { role: 'user', text: 'go' }, { role: 'tool', text: 'Read: a' }, { role: 'tool', text: 'Bash: b' },
+    { role: 'assistant', text: 'ok' }, { role: 'tool', text: 'Read: a' }, { role: 'assistant', text: 'ok' },
+  ];
+  const items = transcriptItems(lines);
+  equal(items.map((item) => item.steps || item.text), ['go', ['Read: a', 'Bash: b'], 'ok', ['Read: a'], 'ok']);
+  equal(new Set(items.map((item) => item.key)).size, items.length);
+  equal(transcriptItems(lines.slice(1)).slice(0, 2).map((item) => item.key), items.slice(1, 3).map((item) => item.key));
+});
+
+test('session: the status is said in the words of hive ls', () => {
+  equal([statusWord('attention'), statusWord('idle')], ['needs you', 'idle']);
 });

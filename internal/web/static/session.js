@@ -5,12 +5,16 @@ import { parseAnsi } from './ansi.js';
 import { glyph, sessionTitle } from './treelogic.js';
 import {
   keyBar, labelOf, tabsOf, defaultTab, composeState, keysState, canSubmit, fitFontSize, metaLine, clockWithSeconds,
-  screenModes, defaultScreenMode, screenModeHint,
+  screenModes, defaultScreenMode, screenModeHint, isRule, withoutBoxEnd, transcriptItems, statusWord,
 } from './sessionlogic.js';
+import { choicesOf } from './promptlogic.js';
+import { Markdown } from './markdown.js';
+import { FollowEnd, HeadStart, Menu, MessageBox, Tabs } from './parts.js';
 
 const tailLines = 200;
 const tailEvery = 5000;
 const screenPadding = 16;
+const nearTheEnd = 40;
 const tabLabels = { screen: 'Screen', transcript: 'Transcript' };
 
 function colorStyle(part) {
@@ -18,23 +22,51 @@ function colorStyle(part) {
   return { color: part.color || undefined, backgroundColor: part.background || undefined };
 }
 
-function ScreenLine({ line }) {
-  return html`<div class="screen-line">${line.length
-    ? line.map((part) => html`<span class=${part.className} style=${colorStyle(part)}>${part.text}</span>`)
+function ScreenLine({ line, wrap }) {
+  const shown = wrap ? withoutBoxEnd(line) : line;
+  return html`<div class=${'screen-line' + (wrap && isRule(line) ? ' is-rule' : '')}>${shown.length
+    ? shown.map((part) => html`<span class=${part.className} style=${colorStyle(part)}>${part.text}</span>`)
     : ' '}</div>`;
+}
+
+class ScreenText extends Component {
+  shouldComponentUpdate(next) {
+    return next.text !== this.props.text || next.mode !== this.props.mode || next.size !== this.props.size;
+  }
+
+  render() {
+    const { text, mode, size } = this.props;
+    return html`<pre class=${'screen is-' + mode} style=${size ? { fontSize: size + 'px' } : undefined}>
+      ${parseAnsi(text).map((line) => html`<${ScreenLine} line=${line} wrap=${mode === 'wrap'} />`)}</pre>`;
+  }
 }
 
 class Screen extends Component {
   constructor(props) {
     super(props);
-    this.state = { mode: '' };
+    this.state = { mode: '', outer: 0 };
     this.box = null;
     this.placedFor = '';
-    this.setBox = (element) => { this.box = element; };
+    this.atEnd = true;
+    this.sizes = new ResizeObserver(() => this.measure());
+    this.setBox = (element) => {
+      if (this.box) this.sizes.unobserve(this.box);
+      this.box = element;
+      if (element) this.sizes.observe(element);
+    };
+    this.onScroll = () => {
+      this.atEnd = this.box.scrollHeight - this.box.scrollTop - this.box.clientHeight < nearTheEnd;
+    };
+  }
+
+  measure() {
+    if (!this.box) return;
+    if (this.box.clientWidth !== this.state.outer) this.setState({ outer: this.box.clientWidth });
+    this.keepTheEnd();
   }
 
   width() {
-    const outer = this.box ? this.box.clientWidth : document.documentElement.clientWidth;
+    const outer = this.state.outer || (this.box ? this.box.clientWidth : document.documentElement.clientWidth);
     return Math.max(0, outer - screenPadding);
   }
 
@@ -43,20 +75,30 @@ class Screen extends Component {
   }
 
   componentDidMount() {
-    this.openAtTheBottomLeft();
+    this.place();
   }
 
   componentDidUpdate() {
-    this.openAtTheBottomLeft();
+    this.place();
   }
 
-  openAtTheBottomLeft() {
+  componentWillUnmount() {
+    this.sizes.disconnect();
+  }
+
+  keepTheEnd() {
+    if (this.atEnd) this.box.scrollTop = this.box.scrollHeight;
+  }
+
+  place() {
     if (!this.box || !this.props.pane) return;
     const mode = this.mode();
-    if (this.placedFor === mode) return;
-    this.placedFor = mode;
-    this.box.scrollTop = this.box.scrollHeight;
-    this.box.scrollLeft = 0;
+    if (this.placedFor !== mode) {
+      this.placedFor = mode;
+      this.atEnd = true;
+      this.box.scrollLeft = 0;
+    }
+    this.keepTheEnd();
   }
 
   render() {
@@ -65,34 +107,61 @@ class Screen extends Component {
     if (!pane) return html`<p class="empty">Loading the screen…</p>`;
     const mode = this.mode();
     const width = this.width();
-    const size = mode === 'fit' ? { fontSize: fitFontSize(width, pane.cols) + 'px' } : undefined;
     const hint = screenModeHint(mode, width, pane.cols);
     return html`<div class="screen-wrap">
       <div class="screen-bar">
-        <span>${pane.cols}×${pane.rows} · snapshot of ${clockWithSeconds(pane.at)}</span>
+        <span class="screen-at">${pane.cols}×${pane.rows} · ${clockWithSeconds(pane.at)}</span>
         <span class="screen-modes" role="group" aria-label="Width of the screen">
           ${screenModes.map((item) => html`<button type="button" aria-pressed=${item.mode === mode}
             class=${'small' + (item.mode === mode ? ' is-current' : '')} onClick=${() => this.setState({ mode: item.mode })}>${item.label}</button>`)}
         </span>
       </div>
       ${hint ? html`<p class="hint screen-hint">${hint}</p>` : null}
-      <div class="screen-box" ref=${this.setBox}>
-        <pre class=${'screen is-' + mode} style=${size}>${parseAnsi(pane.text).map((line) => html`<${ScreenLine} line=${line} />`)}</pre>
+      <div class="screen-box" ref=${this.setBox} onScroll=${this.onScroll}>
+        <${ScreenText} text=${pane.text} mode=${mode} size=${mode === 'fit' ? fitFontSize(width, pane.cols) : 0} />
       </div>
     </div>`;
   }
 }
 
-function Transcript({ lines, failure }) {
-  if (failure) return html`<p class="notice">${failure}</p>`;
-  if (!lines) return html`<p class="empty">Loading the transcript…</p>`;
-  if (!lines.length) return html`<p class="empty">The tool recorded nothing yet.</p>`;
-  return html`<ol class="transcript">
-    ${lines.map((line) => html`<li class=${'line is-' + line.role}>
-      <span class="line-role">${line.role}</span>
-      <div class="line-text">${line.text}</div>
-    </li>`)}
-  </ol>`;
+function Steps({ steps }) {
+  if (steps.length === 1) return html`<div class="line-text">${steps[0]}</div>`;
+  return html`<details class="steps">
+    <summary><span class="steps-count">${steps.length} steps</span><span class="steps-last">${steps[steps.length - 1]}</span></summary>
+    <ol>${steps.map((step) => html`<li class="line-text">${step}</li>`)}</ol>
+  </details>`;
+}
+
+function TranscriptItem({ item }) {
+  if (item.role === 'tool') return html`<li class="line is-tool"><${Steps} steps=${item.steps} /></li>`;
+  return html`<li class=${'line is-' + item.role}>
+    <span class="unseen">${item.role === 'user' ? 'You' : 'Agent'}: </span>
+    ${item.role === 'user' ? html`<div class="line-text">${item.text}</div>` : html`<${Markdown} text=${item.text} />`}
+  </li>`;
+}
+
+class Transcript extends Component {
+  shouldComponentUpdate(next) {
+    return next.lines !== this.props.lines || next.failure !== this.props.failure;
+  }
+
+  render() {
+    const { lines, failure } = this.props;
+    if (failure) return html`<p class="notice">${failure}</p>`;
+    if (!lines) return html`<p class="empty">Loading the transcript…</p>`;
+    if (!lines.length) return html`<p class="empty">The tool recorded nothing yet.</p>`;
+    return html`<${FollowEnd}><ol class="transcript">
+      ${transcriptItems(lines).map((item) => html`<${TranscriptItem} key=${item.key} item=${item} />`)}
+    </ol><//>`;
+  }
+}
+
+function Choices({ choices, enabled, onKey }) {
+  if (!choices.length) return null;
+  return html`<div class="choices" role="group" aria-label="Answers on the screen">
+    ${choices.map((choice) => html`<button type="button" class=${'choice' + (choice.current ? ' is-current' : '')} disabled=${!enabled}
+      onClick=${() => onKey({ key: choice.key })}><span class="choice-key">${choice.key}</span><span class="choice-label">${choice.label}</span></button>`)}
+  </div>`;
 }
 
 function KeyBar({ state, onKey }) {
@@ -115,18 +184,19 @@ export class SessionView extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      tab: '', pane: null, gone: '', lines: null, tailFailure: '', text: '', busy: false, notice: '', error: '',
+      tab: '', pane: null, gone: '', lines: null, tailFailure: '', text: props.context.drafts.get(props.state.route.id) || '', busy: false, notice: '', error: '',
       confirm: null, changedKey: '', older: null,
     };
     this.paneStream = null;
     this.tailStamp = 0;
     this.tailTimer = null;
     this.followVisibility = () => this.syncStreams();
-    this.setText = (event) => this.setState({ text: event.target.value });
-    this.submit = (event) => {
-      event.preventDefault();
-      this.send();
+    this.setText = (text) => {
+      this.props.context.drafts.set(this.props.state.route.id, text);
+      this.setState({ text });
     };
+    this.submit = () => this.send();
+    this.setTab = (tab) => this.setState({ tab });
     this.pressKey = (item) => {
       if (item.confirm) this.setState({ confirm: { question: item.confirm, action: 'Send ' + item.label, run: () => this.keys(item.key, false) } });
       else this.keys(item.key, false);
@@ -237,6 +307,7 @@ export class SessionView extends Component {
     try {
       const answer = await this.props.context.api.send(session.id, text);
       this.tailStamp = 0;
+      this.props.context.drafts.delete(session.id);
       this.setState({ busy: false, text: '', notice: answer.result || 'sent' });
       this.follow(answer.id);
     } catch (failure) {
@@ -281,32 +352,29 @@ export class SessionView extends Component {
     }
   }
 
-  renderHead(session) {
+  list() {
+    return formatRoute({ view: this.props.state.list || 'tree' });
+  }
+
+  renderHead(session, tab) {
     const { online } = this.props.context;
     const { stop, reopen } = session.actions;
     const parent = session.kind === 'internal' && session.parent_id;
+    const items = [{ label: 'Copy ID', run: this.copyId }];
+    if (parent) items.unshift({ label: 'Open the parent', href: formatRoute({ view: 'session', id: parent }) });
     return html`<header class="detail-head">
-      <a class="back" href="#/" aria-label="Back to the tree">‹</a>
+      <${HeadStart} context=${this.props.context} list=${this.list()} />
       <div class="detail-title">
         <span class="row-title"><span class=${'glyph is-' + session.status}>${glyph(session.status)}</span> ${sessionTitle(session, this.team(session))}</span>
-        <span class="row-meta">${session.status} · ${metaLine(session)}</span>
+        <span class="row-meta">${statusWord(session.status)} · ${metaLine(session)}</span>
       </div>
+      <${Tabs} tabs=${tabsOf(session).map((name) => ({ name, label: tabLabels[name] }))} current=${tab} onTab=${this.setTab} />
       <div class="detail-actions">
-        ${parent ? html`<a class="button small" href=${formatRoute({ view: 'session', id: parent })}>Parent</a>` : null}
         ${stop.ok ? html`<button type="button" class="small danger" disabled=${!online || this.state.busy} onClick=${this.askStop}>Stop</button>` : null}
         ${reopen.ok ? html`<button type="button" class="small" disabled=${!online || this.state.busy} onClick=${() => this.act('reopen')}>Reopen</button>` : null}
-        <button type="button" class="small" onClick=${this.copyId}>Copy ID</button>
+        <${Menu} label="More" items=${items} />
       </div>
     </header>`;
-  }
-
-  renderTabs(session, tab) {
-    const tabs = tabsOf(session);
-    if (tabs.length < 2) return null;
-    return html`<nav class="tabs" role="tablist">
-      ${tabs.map((name) => html`<button type="button" role="tab" aria-selected=${name === tab}
-        class=${'tab' + (name === tab ? ' is-current' : '')} onClick=${() => this.setState({ tab: name })}>${tabLabels[name]}</button>`)}
-    </nav>`;
   }
 
   renderMessages() {
@@ -327,15 +395,17 @@ export class SessionView extends Component {
     const { online } = this.props.context;
     const compose = composeState(session, online, this.state.busy);
     const keyState = keysState(session, online, this.state.busy, this.state.pane);
+    const waits = session.status === 'attention';
+    const choices = tab === 'screen' && waits && this.state.pane && !this.state.changedKey ? choicesOf(this.state.pane.text) : [];
     return html`<footer class="compose">
       ${this.renderMessages()}
+      ${waits && tab === 'transcript' && tabsOf(session).includes('screen')
+        ? html`<button type="button" class="ask" onClick=${() => this.setTab('screen')}>◆ It waits for your answer. Open the screen.</button>` : null}
+      <${Choices} choices=${choices} enabled=${keyState.enabled} onKey=${this.pressKey} />
       ${tab === 'screen' ? html`<${KeyBar} state=${keyState} onKey=${this.pressKey} />` : null}
       ${tab === 'screen' && keyState.hint ? html`<p class="hint">${keyState.hint}</p>` : null}
-      <form class="message" onSubmit=${this.submit}>
-        <textarea rows="2" placeholder="Message" aria-label="Message" enterkeyhint="enter" disabled=${!session.actions.send.ok}
-          value=${this.state.text} onInput=${this.setText}></textarea>
-        <button type="submit" class="primary" disabled=${!canSubmit(this.state.text, compose)}>Send</button>
-      </form>
+      <${MessageBox} text=${this.state.text} label="Message" disabled=${!session.actions.send.ok}
+        canSend=${canSubmit(this.state.text, compose)} onText=${this.setText} onSend=${this.submit} />
       ${compose.hint ? html`<p class="hint">${compose.hint}</p>` : null}
     </footer>`;
   }
@@ -344,14 +414,13 @@ export class SessionView extends Component {
     const session = this.session();
     if (!session) {
       return html`<div class="detail">
-        <header class="detail-head"><a class="back" href="#/" aria-label="Back to the tree">‹</a></header>
+        <header class="detail-head"><${HeadStart} context=${this.props.context} list=${this.list()} /></header>
         <p class="empty">${this.state.error || 'Loading the session…'}</p>
       </div>`;
     }
     const tab = this.tab(session);
     return html`<div class="detail">
-      ${this.renderHead(session)}
-      ${this.renderTabs(session, tab)}
+      ${this.renderHead(session, tab)}
       <div class="detail-body">
         ${tab === 'screen'
           ? html`<${Screen} pane=${this.state.pane} gone=${this.state.gone} />`

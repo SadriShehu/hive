@@ -6,6 +6,15 @@ export function parseSay(text, roles) {
   return { to: 'all', text: text.trim() };
 }
 
+export function addressed(text, roles, to) {
+  const said = parseSay(text, roles);
+  return said.to === 'all' && roles.includes(to) ? { to, text: said.text } : said;
+}
+
+export function reachableRoles(team) {
+  return team.members.filter((member) => !member.left).map((member) => member.role);
+}
+
 export function mergeMessages(known, incoming) {
   const byId = new Map(known.map((message) => [message.id, message]));
   incoming.forEach((message) => byId.set(message.id, message));
@@ -60,7 +69,7 @@ export function sayState(team, online, busy) {
   if (team.status === 'done') return { enabled: false, hint: 'This team is done.' };
   if (!online) return { enabled: false, hint: 'No connection.' };
   if (busy) return { enabled: false, hint: 'Sending…' };
-  return { enabled: true, hint: 'To everyone. Start with @role to write to one member.' };
+  return { enabled: true, hint: '' };
 }
 
 export function readTarget({ messages, channelOpen, visible, online, markedUpTo }) {

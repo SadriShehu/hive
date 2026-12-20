@@ -1,6 +1,6 @@
 import { test, equal } from './harness.js';
 import {
-  parseSay, mergeMessages, lastId, visibleMessages, boardRows, boardCount, memberRows, addressOf, sayState, firstLine, readTarget,
+  parseSay, addressed, reachableRoles, mergeMessages, lastId, visibleMessages, boardRows, boardCount, memberRows, addressOf, sayState, firstLine, readTarget,
 } from '../teamlogic.js';
 
 const roles = ['lead', 'server', 'frontend'];
@@ -14,6 +14,14 @@ test('team: an unknown role, or @role with no text, stays a message to everyone'
   equal(parseSay('@nobody hello', roles), { to: 'all', text: '@nobody hello' });
   equal(parseSay('@server', roles), { to: 'all', text: '@server' });
   equal(parseSay('thanks @server', roles).to, 'all');
+});
+
+test('team: the member picked beside the box gets the message, and @role in the text wins', () => {
+  equal(addressed('check the keys', roles, 'server'), { to: 'server', text: 'check the keys' });
+  equal(addressed('check the keys', roles, 'all'), { to: 'all', text: 'check the keys' });
+  equal(addressed('@lead check the keys', roles, 'server'), { to: 'lead', text: 'check the keys' });
+  equal(addressed('hello', roles, 'gone'), { to: 'all', text: 'hello' });
+  equal(reachableRoles({ members: [{ role: 'lead' }, { role: 'server', left: true }] }), ['lead']);
 });
 
 test('team: new messages are added one time, in the order of their IDs', () => {

@@ -3,6 +3,9 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -81,7 +84,8 @@ func TestOwnScriptsNeverWriteMarkupFromText(t *testing.T) {
 }
 
 func TestPairPageNeedsOnlyTheFilesServedWithNoCookie(t *testing.T) {
-	allowed := map[string]bool{"/static/pair.js": true, "/static/pair.css": true}
+	allowed := map[string]bool{"/static/pair.js": true, "/static/pair.css": true, "/manifest.webmanifest": true,
+		"/icons/icon.svg": true, "/icons/apple-touch-icon.png": true}
 	reference := regexp.MustCompile(`(?:src|href)="([^"]+)"`)
 	for _, match := range reference.FindAllStringSubmatch(string(PairPage()), -1) {
 		if !allowed[match[1]] {
@@ -127,7 +131,8 @@ func TestStaticRefusesWhatItDoesNotOwn(t *testing.T) {
 	handler := Static("")
 	for _, target := range []string{
 		"/", "/static/", "/static/../static.go", "/static/%2e%2e/static.go", "/static//app.js",
-		"/static/absent.js", "/static/vendor/VERSIONS", "/api/state", "/icons/absent.png", "/manifest.webmanifest",
+		"/static/absent.js", "/static/vendor/VERSIONS", "/api/state", "/icons/absent.png", "/icons/../app.js",
+		"/icons/", "/manifest.json",
 	} {
 		if code := get(t, handler, target, nil).Code; code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", target, code)
@@ -138,6 +143,50 @@ func TestStaticRefusesWhatItDoesNotOwn(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: status %d", recorder.Code)
+	}
+}
+
+func TestHomeScreenAppHasItsManifestAndIcons(t *testing.T) {
+	server := testServer(t, Config{Addr: localHost})
+	stranger := newBrowser(t, server)
+	answer := stranger.get("/manifest.webmanifest")
+	if answer.Code != http.StatusOK || answer.Header().Get("Content-Type") != "application/manifest+json" {
+		t.Fatalf("manifest: status %d, type %q", answer.Code, answer.Header().Get("Content-Type"))
+	}
+	var manifest struct {
+		StartURL string `json:"start_url"`
+		Display  string `json:"display"`
+		Icons    []struct{ Src, Sizes, Type string }
+	}
+	if err := json.Unmarshal(answer.Body.Bytes(), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.StartURL != "/" || manifest.Display != "standalone" || len(manifest.Icons) != 3 {
+		t.Errorf("manifest %+v", manifest)
+	}
+	sizes := map[string]string{"/icons/apple-touch-icon.png": "180x180"}
+	for _, icon := range manifest.Icons {
+		sizes[icon.Src] = icon.Sizes
+	}
+	for src, want := range sizes {
+		icon := stranger.get(src)
+		if icon.Code != http.StatusOK {
+			t.Errorf("%s: status %d", src, icon.Code)
+			continue
+		}
+		picture, err := png.DecodeConfig(icon.Body)
+		if err != nil {
+			t.Errorf("%s: %v", src, err)
+		} else if got := fmt.Sprintf("%dx%d", picture.Width, picture.Height); got != want {
+			t.Errorf("%s is %s, the manifest says %s", src, got, want)
+		}
+	}
+	for _, page := range [][]byte{Index(), PairPage()} {
+		for _, link := range []string{`rel="manifest" href="/manifest.webmanifest"`, `rel="apple-touch-icon" href="/icons/apple-touch-icon.png"`} {
+			if !strings.Contains(string(page), link) {
+				t.Errorf("a page does not have %s", link)
+			}
+		}
 	}
 }
 
