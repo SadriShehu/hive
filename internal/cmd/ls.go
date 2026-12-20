@@ -468,6 +468,8 @@ func toolStyle(tool string) string {
 		return "38;5;75"
 	case "codex":
 		return "38;5;35"
+	case "antigravity":
+		return "38;5;141"
 	}
 	return "35"
 }

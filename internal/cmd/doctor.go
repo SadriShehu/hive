@@ -123,12 +123,8 @@ func checkAgents(c *checkup) {
 	}
 	for _, a := range all {
 		spec := a.Spec()
-		program := spec.Name
-		if len(spec.New) > 0 {
-			program = spec.New[0]
-		}
-		switch _, err := exec.LookPath(program); {
-		case err != nil:
+		switch {
+		case !adapters.Available(a):
 			c.skip(spec.Name + " isn't installed")
 		case !a.Installed():
 			c.fail(spec.Name+" isn't connected", "`hive install "+spec.Name+"`")

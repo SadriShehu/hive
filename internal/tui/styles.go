@@ -25,10 +25,11 @@ var (
 	cBorder    = color("#C8CCD2", "#3B4048")
 
 	toolColors = map[string]lipgloss.AdaptiveColor{
-		"claude":   color("#B8572F", "#D97757"),
-		"opencode": color("#1E7E8A", "#56B6C2"),
-		"copilot":  color("#3568D4", "#7AA2F7"),
-		"codex":    color("#0F7A5C", "#10A37F"),
+		"claude":      color("#B8572F", "#D97757"),
+		"opencode":    color("#1E7E8A", "#56B6C2"),
+		"copilot":     color("#3568D4", "#7AA2F7"),
+		"codex":       color("#0F7A5C", "#10A37F"),
+		"antigravity": color("#6D28D9", "#A78BFA"),
 	}
 
 	sDim    = lipgloss.NewStyle().Foreground(cDim)

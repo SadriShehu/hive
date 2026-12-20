@@ -103,7 +103,7 @@ func tempClaudeHome(t *testing.T) (home, settings string) {
 	t.Helper()
 	home = t.TempDir()
 	t.Setenv("HOME", home)
-	for _, key := range []string{"CLAUDE_CONFIG_DIR", "COPILOT_HOME", "CODEX_HOME", "XDG_CONFIG_HOME"} {
+	for _, key := range []string{"CLAUDE_CONFIG_DIR", "COPILOT_HOME", "CODEX_HOME", "XDG_CONFIG_HOME", "ANTIGRAVITY_GEMINI_DIR", "ANTIGRAVITY_APP_DATA_DIR"} {
 		t.Setenv(key, "")
 	}
 	settings = filepath.Join(home, ".claude", "settings.json")

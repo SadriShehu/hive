@@ -1,9 +1,9 @@
 # hive — design
 
-hive is one Go binary that records every Claude Code, opencode, GitHub Copilot CLI and
-Codex session, links each agent to the agents it spawns in any direction, and lets you
-jump into or command any of them from a single tree. Each agent runs its own real TUI
-in a tmux window; hive never wraps or reimplements an agent.
+hive is one Go binary that records every Claude Code, opencode, GitHub Copilot CLI,
+Codex and Google Antigravity session, links each agent to the agents it spawns in any
+direction, and lets you jump into or command any of them from a single tree. Each agent
+runs its own real TUI in a tmux window; hive never wraps or reimplements an agent.
 
 All five build phases shipped on 28–29 September 2026. This file is the living design:
 change it in the same commit as the code it describes. The [README](README.md) covers
@@ -26,6 +26,7 @@ Settled before coding started; the Copilot adapter and the config format came la
 | Spawn direction | Any tool can spawn any tool | One mechanism in the core links every direction; adapters only report |
 | Codex | Built once it was installed | Tested live against Codex 0.158; Codex asks once, in an interactive session, to trust new hooks |
 | Copilot CLI | Added beyond the first plan | Tracked live through user-level hooks; it has no permission hook, so it never shows "needs you" |
+| Antigravity | Added beyond the first plan | One user-level `hooks.json` covers its CLI, app and IDE; `agy` runs in tmux, while app and IDE conversations are imported and updated through hooks and transcripts |
 | Config | TOML, `[[agent]]` tables | New tools without Go code; built-in tools changed field by field |
 | Deleting | A trash first, then deleting for good through each tool | Nothing is lost by one key press; what is deleted for good goes the way its tool would delete it, so the tool's own lists stay consistent |
 | Picking the model | Once, at launch, from cue words in the prompt and hive's own ratings | A running agent keeps its model; a pick costs nothing and says why; config.toml corrects the ratings |
@@ -39,6 +40,7 @@ flowchart TB
     opencode["opencode<br/>plugin/hive.js"]
     copilot["Copilot CLI<br/>hooks/hive.json"]
     codex["Codex<br/>hooks.json"]
+    antigravity["Antigravity CLI<br/>~/.gemini/config/hooks.json"]
   end
   subgraph bin["hive: one Go binary, no daemon"]
     hook["hive hook<br/>finds the parent and pane, sets status, prints nothing"]
@@ -46,7 +48,7 @@ flowchart TB
     db[("hive.db (SQLite)<br/>sessions, trash, launches, spawn hints, cursors")]
     ui["TUI and CLI<br/>tree, preview, new, send, tail"]
   end
-  claude & opencode & copilot & codex -->|status events| hook
+  claude & opencode & copilot & codex & antigravity -->|status events| hook
   hook -->|writes| db
   sync -->|writes| db
   db <--> ui
@@ -70,7 +72,8 @@ parent is the first of:
    tree) with the parent it was asked for, by default the agent that ran `hive new`;
 3. the nearest ancestor process that is a live session, at any depth and mix of tools;
 4. `HIVE_PARENT` from the environment, which survives `nohup` and `setsid`;
-5. the tool's own variable: `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`.
+5. the tool's own variable: `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`,
+   `ANTIGRAVITY_CONVERSATION_ID`.
 
 Ancestry comes before the environment because children inherit variables from further up:
 a Claude run inside opencode inside Claude still sees the outer `CLAUDE_CODE_SESSION_ID`.
@@ -90,6 +93,7 @@ TUI through the window it opened for it, or as the only Codex TUI in that folder
 | opencode | plugin `~/.config/opencode/plugin/hive.js` | the plugin's `shell.env` sets `HIVE_PARENT` | bash tool parts in `opencode.db` |
 | Copilot CLI | hooks in `~/.copilot/hooks/hive.json` | nothing: its children link by process ancestry while it runs | shell commands in its session store and event logs |
 | Codex | hooks in `~/.codex/hooks.json` | `CODEX_THREAD_ID` | shell commands in its rollouts; its own spawns in `thread_spawn_edges` |
+| Antigravity | hooks in `~/.gemini/config/hooks.json` | `ANTIGRAVITY_CONVERSATION_ID`; subagent IDs in the hook payload | `run_command` tool calls in its transcripts |
 | hive | not needed | the launch record, and `HIVE_PARENT` in the window | the `launches` table |
 | Tool from config | `hive hook <name>` with JSON or flags | inherits `HIVE_PARENT`, or its own `parent_env` | none; process tree only |
 
@@ -146,22 +150,29 @@ already gone as deleted. Only IDs made of letters, digits, `-` and `_` reach a f
 | opencode | `opencode session delete <id>`; "Session not found" counts as done |
 | Copilot CLI | `session-state/<id>/`, as Copilot's own delete; then, in one transaction, its rows in every `session-store.db` table with a `session_id` column, and in `sessions` |
 | Codex | `codex delete --force <id>` with `CODEX_HOME` set; a failure with no rollout left counts as done |
+| Antigravity | `brain/<id>/`, the conversation `.db` or `.pb`, its annotation, pre-compact backups, and its rows in `conversation_summaries.db` (the search index included) |
 
-| | Claude Code 2.1.283 | opencode 1.18.32 | Copilot CLI 1.0.89 | Codex 0.158.0 |
-| --- | --- | --- | --- | --- |
-| Integration | hooks in `~/.claude/settings.json` | plugin `~/.config/opencode/plugin/hive.js` | `~/.copilot/hooks/hive.json` | `~/.codex/hooks.json` |
-| Events used | SessionStart/End, UserPromptSubmit, PostToolUse, Notification, Stop, StopFailure, SubagentStart/Stop | session.created/updated/status/idle/deleted, permission.asked/replied/updated | sessionStart/End, userPromptSubmitted, pre/postToolUse, errorOccurred, agentStop, subagentStart/Stop | SessionStart/End, UserPromptSubmit, PostToolUse, PermissionRequest, Stop, Interrupt, SubagentStart/Stop |
-| "Needs you" from | Notification (permission, input) | permission.asked | none | PermissionRequest |
-| Own subagents | SubagentStart, plus `subagents/agent-*.jsonl` | `session.parent_id` | shown as the parent being busy | SubagentStart, plus `thread_spawn_edges` |
-| Past sessions | `~/.claude/projects/*/*.jsonl` | `opencode.db`, read-only | `session-store.db` (read-only) and `session-state/*/events.jsonl` | `sessions/**/rollout-*.jsonl` and `state_N.sqlite` (read-only) |
-| New | `claude --session-id {session} {prompt}` | `opencode --prompt {prompt}` | `copilot --session-id {session} --interactive {prompt}` | `codex {prompt}` |
-| Resume | `claude --resume {id} {prompt}` | `opencode --session {id} --prompt {prompt}` | `copilot --resume {id} --interactive {prompt}` | `codex resume {id} {prompt}` |
-| Headless marker | `-p`, `--print` | `run` | `-p`, `--prompt` | `exec`, `e`, `review` |
-| Usage from | `message.usage` and `message.model` per request (once per `requestId`), `cost-state` at exit, `tool_use` blocks | `message.data` tokens and cost, `part` tool rows | `assistant.message.outputTokens`, `tool.execution_start`, `session.shutdown` totals | `token_usage_record`, `token_count` (window), `turn_context.model`, tool call items |
+| | Claude Code 2.1.283 | opencode 1.18.32 | Copilot CLI 1.0.89 | Codex 0.158.0 | Antigravity 2.11.0 |
+| --- | --- | --- | --- | --- | --- |
+| Integration | hooks in `~/.claude/settings.json` | plugin `~/.config/opencode/plugin/hive.js` | `~/.copilot/hooks/hive.json` | `~/.codex/hooks.json` | hooks in `~/.gemini/config/hooks.json` |
+| Events used | SessionStart/End, UserPromptSubmit, PostToolUse, Notification, Stop, StopFailure, SubagentStart/Stop | session.created/updated/status/idle/deleted, permission.asked/replied/updated | sessionStart/End, userPromptSubmitted, pre/postToolUse, errorOccurred, agentStop, subagentStart/Stop | SessionStart/End, UserPromptSubmit, PostToolUse, PermissionRequest, Stop, Interrupt, SubagentStart/Stop | SessionStart, PreInvocation, Pre/PostToolUse (ask tools only), Stop |
+| "Needs you" from | Notification (permission, input) | permission.asked | none | PermissionRequest | PreToolUse for `ask_question`, `ask_permission` |
+| Own subagents | SubagentStart, plus `subagents/agent-*.jsonl` | `session.parent_id` | shown as the parent being busy | SubagentStart, plus `thread_spawn_edges` | `parentConversationId`/`rootConversationId` in hooks, `parent_conversation_id` in summaries |
+| Past sessions | `~/.claude/projects/*/*.jsonl` | `opencode.db`, read-only | `session-store.db` (read-only) and `session-state/*/events.jsonl` | `sessions/**/rollout-*.jsonl` and `state_N.sqlite` (read-only) | `~/.gemini/{antigravity,antigravity-cli,antigravity-ide}/brain/*/.system_generated/logs/transcript.jsonl` (IDE `overview.txt`) and `conversation_summaries.db` (read-only) |
+| New | `claude --session-id {session} {prompt}` | `opencode --prompt {prompt}` | `copilot --session-id {session} --interactive {prompt}` | `codex {prompt}` | `agy --model {model} --prompt-interactive {prompt}` |
+| Resume | `claude --resume {id} {prompt}` | `opencode --session {id} --prompt {prompt}` | `copilot --resume {id} --interactive {prompt}` | `codex resume {id} {prompt}` | `agy --conversation {id} --prompt-interactive {prompt}` |
+| Headless marker | `-p`, `--print` | `run` | `-p`, `--prompt` | `exec`, `e`, `review` | `-p`, `--print`, `--prompt` |
+| Usage from | `message.usage` and `message.model` per request (once per `requestId`), `cost-state` at exit, `tool_use` blocks | `message.data` tokens and cost, `part` tool rows | `assistant.message.outputTokens`, `tool.execution_start`, `session.shutdown` totals | `token_usage_record`, `token_count` (window), `turn_context.model`, tool call items | none: transcripts omit token counts |
 
 Claude and Copilot take a session ID at launch, so a session hive starts is in the tree
-before its first hook fires. opencode and Codex choose their own; `hive new --wait` waits
+before its first hook fires. opencode, Codex and Antigravity choose their own; `hive new --wait` waits
 for the first event, or hands back a stand-in ID (below).
+
+Antigravity's hooks are shared by its CLI, app and IDE. The CLI (`agy`) runs as its own
+process in tmux and can be started or resumed by hive. The app and IDE keep every
+conversation in one long-lived process, so their sessions get no pid of their own: hive
+imports their history, and their hooks keep transcripts and prompts current, but only
+`agy` sessions show as live.
 
 **Config.** `~/.config/hive/config.toml` (`$XDG_CONFIG_HOME/hive/config.toml`; `HIVE_CONFIG`
 overrides it) adds tools and changes built-in ones:
@@ -959,6 +970,7 @@ internal/
     opencode/   plugin (hive.js), opencode.db import, preview, delete
     copilot/    user-level hooks, session store import, preview, delete
     codex/      hooks.json, rollout and state DB import, preview, delete
+    antigravity/ hooks.json, transcript and summaries DB import, preview, models, delete
   adapters/     the built-in adapters, with config.toml applied
   tracker/      linking, liveness, sync, launch/resume/send/stop, trash and purge, lookup, who needs you, wait, teams
   store/        SQLite: sessions, trash, launches, spawn hints, import state, inputs, teams

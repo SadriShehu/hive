@@ -30,7 +30,7 @@ func TestNewRefusesAnUnknownToolBeforeTheDryRun(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unknown tool was accepted")
 	}
-	for _, want := range []string{`no tool "nosuchtool"`, "claude, opencode, copilot, codex", "[[agent]]"} {
+	for _, want := range []string{`no tool "nosuchtool"`, "claude, opencode, copilot, codex, antigravity", "[[agent]]"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want %q", err, want)
 		}

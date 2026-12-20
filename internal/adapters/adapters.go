@@ -4,6 +4,7 @@ package adapters
 
 import (
 	"github.com/sadrishehu/hive/internal/agent"
+	"github.com/sadrishehu/hive/internal/agent/antigravity"
 	"github.com/sadrishehu/hive/internal/agent/claude"
 	"github.com/sadrishehu/hive/internal/agent/codex"
 	"github.com/sadrishehu/hive/internal/agent/copilot"
@@ -13,7 +14,7 @@ import (
 
 // Builtin returns the adapters hive ships with, untouched by config.
 func Builtin() []agent.Adapter {
-	return []agent.Adapter{claude.New(), opencode.New(), copilot.New(), codex.New()}
+	return []agent.Adapter{claude.New(), opencode.New(), copilot.New(), codex.New(), antigravity.New()}
 }
 
 // All returns every known adapter. A config file with mistakes is ignored
